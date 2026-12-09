@@ -4,28 +4,46 @@ const fs=require('node:fs');
 const crypto=require('node:crypto');
 const url=process.env.TEST_DATABASE_URL;
 if (url) process.env.DATABASE_URL=url;
+process.env.PLATFORM_ENCRYPTION_KEY=process.env.PLATFORM_ENCRYPTION_KEY || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 const pool=require('../src/config/database');
 const ledger=require('../src/services/cashier-settlement-service');
 const {createClientOwner,createCashier}=require('../src/services/auth-service');
+const {createCashierVoucherSale,voidCashierVoucherSale}=require('../src/services/vouchers/voucher-service');
+const {getAccountingReport}=require('../src/services/accounting-service');
 test('settlement access rejects cashier and cross-tenant owner before database access',async()=>{
   await assert.rejects(()=>ledger.getLedger({user:{id:1,role:'cashier',organization_id:1},organizationId:1,cashierId:1}),/Owner access/);
   await assert.rejects(()=>ledger.getLedger({user:{id:1,role:'client_owner',organization_id:1},organizationId:2,cashierId:1}),/Access denied/);
 });
 test('settlement template compiles',()=>{
-  require('express-handlebars').create().handlebars.precompile(fs.readFileSync('views/admin/cashier-settlement.hbs','utf8'));
+  require('handlebars').precompile(fs.readFileSync('views/admin/cashier-settlement.hbs','utf8'));
 });
 test('opening, handover, payout, offset, idempotency, reversal and tenant scope', {skip:!url},async()=>{
   const suffix=crypto.randomUUID();
-  const org=(await pool.query("INSERT INTO organizations(name,slug,active) VALUES($1,$2,true) RETURNING id",['Settlement '+suffix,suffix])).rows[0];
+  const org=(await pool.query("INSERT INTO organizations(name,slug,active,vouchers_enabled,voucher_portal_enabled) VALUES($1,$2,true,true,true) RETURNING id",['Settlement '+suffix,suffix])).rows[0];
   const site=(await pool.query("INSERT INTO sites(organization_id,name,slug,brand_name,active) VALUES($1,$2,$3,$4,true) RETURNING id",[org.id,'Site',suffix,'WiFi'])).rows[0];
   const user=await createClientOwner({organizationId:org.id,fullName:'Owner',username:'o-'+suffix,password:'Test123456!'});
   const c=await createCashier({organizationId:org.id,siteId:site.id,fullName:'Cashier',username:'c-'+suffix,password:'Test123456!'});
   const a={user,organizationId:org.id,cashierId:c.id};
+  const pkg=(await pool.query("INSERT INTO packages(site_id,name,price_tzs,duration_seconds,active,sort_order) VALUES($1,'Hour',1000,3600,true,1) RETURNING id",[site.id])).rows[0];
+  const saleArgs={organizationId:org.id,siteId:site.id,packageId:pkg.id,cashierUserId:c.id};
+  await createCashierVoucherSale({...saleArgs,requestKey:crypto.randomUUID()}); // excluded before cutover
   await assert.rejects(()=>ledger.openAccount({...a,rate:'20',openingCash:'',openingCommission:'2800',notes:'Agreed'}),/explicit/);
   await ledger.openAccount({...a,rate:'20',openingCash:'10000',openingCommission:'2800',notes:'Agreed'});
   let report=await ledger.getLedger(a);
   assert.equal(Number(report.account.net_due),7200);
   const occurredOn=report.account.today;
+  const sale=await createCashierVoucherSale({...saleArgs,requestKey:crypto.randomUUID()});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.cash_sales),1000);
+  assert.equal(Number(report.account.earned),200);
+  const pnl=await getAccountingReport({organizationId:org.id,startDate:occurredOn,endDate:occurredOn});
+  assert.equal(pnl.summary.voucher_commission,200);
+  assert.equal(pnl.summary.voucher_gross,0);
+  await voidCashierVoucherSale({cashierUserId:c.id,saleId:sale.sale.id});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.cash_sales),0);
+  assert.equal(Number(report.account.earned),0);
+  assert.equal((await getAccountingReport({organizationId:org.id,startDate:occurredOn,endDate:occurredOn})).summary.voucher_commission,0);
   const entry={...a,kind:'handover',amount:'4000',occurredOn,notes:'Cash received',requestKey:crypto.randomUUID()};
   await ledger.recordEntry(entry); await ledger.recordEntry(entry);
   await ledger.recordEntry({...a,kind:'commission_payment',amount:'800',occurredOn,notes:'Paid',requestKey:crypto.randomUUID()});

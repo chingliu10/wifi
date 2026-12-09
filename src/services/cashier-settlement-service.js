@@ -52,9 +52,9 @@ const balances = async (db,org,cid) => (await db.query(`
     SELECT COALESCE(sum(amount_tzs) FILTER (WHERE kind='handover'),0)::bigint AS handover,
            COALESCE(sum(amount_tzs) FILTER (WHERE kind='commission_payment'),0)::bigint AS paid,
            COALESCE(sum(amount_tzs) FILTER (WHERE kind='offset'),0)::bigint AS offset_tzs,
-           max(occurred_on) FILTER (WHERE kind='handover')::text AS last_handover,
-           max(occurred_on) FILTER (WHERE kind='commission_payment')::text AS last_payment,
-           max(occurred_on) FILTER (WHERE kind='offset')::text AS last_offset
+           (max(occurred_on) FILTER (WHERE kind='handover'))::text AS last_handover,
+           (max(occurred_on) FILTER (WHERE kind='commission_payment'))::text AS last_payment,
+           (max(occurred_on) FILTER (WHERE kind='offset'))::text AS last_offset
     FROM cashier_settlement_entries e
     WHERE e.organization_id=a.organization_id AND e.cashier_user_id=a.cashier_user_id
       AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM cashier_settlement_entries r WHERE r.reverses_id=e.id)
