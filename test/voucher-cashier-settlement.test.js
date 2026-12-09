@@ -37,7 +37,16 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(Number(report.account.cash_sales),1000);
   assert.equal(Number(report.account.earned),200);
   assert.equal(Number(report.account.business_share),800);
-  assert.equal(Number(report.account.business_rate_percent),80);
+  assert.equal(report.account.business_rate_percent,'80');
+  assert.equal(report.account.rate_percent,'20');
+  for (const [rate,share] of [['19.9','80.1'],['19.5','80.5'],['19.75','80.25']]) {
+    const fractional=await createCashier({organizationId:org.id,siteId:site.id,fullName:'Fractional cashier',username:'f-'+crypto.randomUUID(),password:'Test123456!'});
+    const fractionalArgs={...a,cashierId:fractional.id};
+    await ledger.openAccount({...fractionalArgs,rate,openingCash:'0',openingCommission:'0',notes:'Test fractional rate'});
+    const fractionalReport=await ledger.getLedger(fractionalArgs);
+    assert.equal(fractionalReport.account.rate_percent,rate);
+    assert.equal(fractionalReport.account.business_rate_percent,share);
+  }
   assert.equal(Number(report.account.net_due),8000);
   assert.equal(Number(report.account.net_cashier_pays),8000);
   assert.equal(Number(report.account.net_business_pays),0);

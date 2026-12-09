@@ -33,12 +33,12 @@ const cashier = async (db,org,cid) => {
 };
 const balances = async (db,org,cid) => (await db.query(`
   SELECT a.*,
-    (a.commission_bps::numeric / 100)::text AS rate_percent,
+    trim_scale(a.commission_bps::numeric / 100)::text AS rate_percent,
     (NOW() AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS today,
     (a.started_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS start_day,
     sales.cash_sales, sales.earned,
     sales.cash_sales - sales.earned AS business_share,
-    ((10000 - a.commission_bps)::numeric / 100)::text AS business_rate_percent,
+    trim_scale((10000 - a.commission_bps)::numeric / 100)::text AS business_rate_percent,
     entries.handover, entries.paid, entries.offset_tzs,
     entries.last_handover, entries.last_payment, entries.last_offset,
     a.opening_cash_tzs + sales.cash_sales - entries.handover - entries.offset_tzs AS cash_due,
