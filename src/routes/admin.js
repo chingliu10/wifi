@@ -2138,7 +2138,7 @@ router.get('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res)
     const ledger=await cashierSettlement.getLedger({user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,page:req.query.page});
     return renderAdmin(req,res,'admin/cashier-settlement',{title:'Cashier settlement',organizations,selectedOrg,
       ...ledger, requestKey:crypto.randomUUID(),
-      entries:ledger.entries?.map(e=>({...e,requestKey:crypto.randomUUID()})),
+      entries:ledger.entries?.map(e=>({...e,kind_label:({handover:'Cash received',commission_payment:'Commission paid',offset:'Commission retained'})[e.kind] || e.kind,requestKey:crypto.randomUUID()})),
       saved:req.query.saved==='1'});
   } catch(error) {
     console.error('CASHIER SETTLEMENT:',error.code || error.statusCode || 'unknown');

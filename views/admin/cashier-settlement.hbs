@@ -1,82 +1,151 @@
-<section class="page-head">
-  <div><h2>Cashier settlement — {{person.full_name}}</h2>
-  <p>Cash collection and commission balances carry forward until settled.</p></div>
-  <a class="secondary-button" href="/admin/cashiers?org={{selectedOrg.id}}">Back to cashiers</a>
-</section>
-{{#if saved}}<div class="notice notice-success">Settlement recorded.</div>{{/if}}
-{{#if installed}}
-  {{#if account}}
-    <section class="panel"><p>Tracking started: {{formatDate account.started_at}} · Commission: {{account.rate_percent}}%.
-      Issued, non-voided cash vouchers count here, whether redeemed or not. Existing revenue recognition remains unchanged.</p>
-      <p>Opening cash due: {{formatTzs account.opening_cash_tzs}} TZS · Opening commission due: {{formatTzs account.opening_commission_tzs}} TZS</p>
-      <p>Opening reconciliation: {{account.notes}}</p>
-    </section>
-    <section class="panel">
-      <h3>Automatic voucher sales split</h3>
-      <p>Only paid-at-issuance vouchers attributed to this cashier since tracking began, excluding voided sales. Payment gateway sales and admin-issued vouchers do not earn cashier commission.</p>
-      <div class="stats-grid">
-        <article class="stat-card"><span>Cash voucher sales (100%)</span><strong>{{formatTzs account.cash_sales}} TZS</strong></article>
-        <article class="stat-card"><span>Business share ({{account.business_rate_percent}}%)</span><strong>{{formatTzs account.business_share}} TZS</strong><small>Sales less earned commission, before other costs.</small></article>
-        <article class="stat-card"><span>Cashier commission earned ({{account.rate_percent}}%)</span><strong>{{formatTzs account.earned}} TZS</strong></article>
-      </div>
-      <p>These are cumulative sales shares, not necessarily the amounts still owed after payments or opening balances.</p>
-    </section>
-    <section class="panel">
-      <h3>Outstanding settlement — net payment</h3>
-      <div class="stats-grid">
-        <article class="stat-card"><span>Cashier pays business (after netting)</span><strong>{{formatTzs account.net_cashier_pays}} TZS</strong></article>
-        <article class="stat-card"><span>Business pays cashier (after netting)</span><strong>{{formatTzs account.net_business_pays}} TZS</strong></article>
-        <article class="stat-card"><span>Unpaid commission before netting</span><strong>{{formatTzs account.commission_due}} TZS</strong></article>
-      </div>
-      <p>Net payment assumes both parties agree to offset their outstanding balances. Commission is not marked as paid automatically. If the cashier keeps commission, record that retained commission as an offset and record only the actual cash received as a handover. Do not pay the retained amount again.</p>
-    </section>
-    <section class="panel"><h3>Cash and commission ledger</h3></section>
-    <section class="stats-grid">
-      <article class="stat-card"><span>Cash received</span><strong>{{formatTzs account.handover}} TZS</strong><small>Last handover: {{#if account.last_handover}}{{account.last_handover}}{{else}}Not recorded{{/if}}</small></article>
-      <article class="stat-card"><span>Commission paid separately</span><strong>{{formatTzs account.paid}} TZS</strong><small>Last payment: {{#if account.last_payment}}{{account.last_payment}}{{else}}Not recorded{{/if}}</small></article>
-      <article class="stat-card"><span>Commission retained (offset)</span><strong>{{formatTzs account.offset_tzs}} TZS</strong><small>Last offset: {{#if account.last_offset}}{{account.last_offset}}{{else}}Not recorded{{/if}}</small></article>
-      <article class="stat-card"><span>Gross cash accountability (before netting)</span><strong>{{formatTzs account.cash_due}} TZS</strong></article>
-      <article class="stat-card"><span>Commission balance (before netting)</span><strong>{{formatTzs account.commission_due}} TZS</strong></article>
-    </section>
-    <section class="panel"><h3>Record a settlement</h3>
-      <p>Example at 20% with no prior balances: on a 1,000 TZS cash sale, either record a 1,000 TZS handover and a 200 TZS commission payment, or record an 800 TZS handover and a 200 TZS offset if the cashier keeps the commission. Never record both a commission payment and an offset for the same retained amount. A negative ledger balance indicates an overpayment.</p>
-      <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form">
-        <input type="hidden" name="organizationId" value="{{selectedOrg.id}}">
-        <input type="hidden" name="requestKey" value="{{requestKey}}">
-        <label><span>Transaction</span><select name="kind" required><option value="handover">Cash received from cashier</option><option value="commission_payment">Commission paid to cashier</option><option value="offset">Commission retained / offset</option></select></label>
-        <label><span>Amount (TZS)</span><input name="amount" type="number" min="1" max="1000000000000" step="1" required></label>
-        <label><span>Transaction date (EAT)</span><input name="occurredOn" type="date" min="{{account.start_day}}" max="{{account.today}}" value="{{account.today}}" required></label>
-        <label><span>Note / receipt reference</span><input name="notes" maxlength="500" required></label>
-        <button class="primary-action-button" type="submit">Record settlement</button>
-      </form>
-      <p>Commission accrues automatically in financial reports. Do not enter these commission payments again under Expenses.</p>
-    </section>
-    <section class="panel table-panel"><h3>Settlement history</h3>
-      <div class="table-wrap"><table class="responsive-table"><thead><tr><th>Date</th><th>Type</th><th>Amount (TZS)</th><th>Recorded by / at</th><th>Note</th><th>Correction</th></tr></thead><tbody>
-        {{#each entries}}<tr><td>{{date_label}}</td><td>{{kind}} {{#if reverses_id}}(reversal #{{reverses_id}}){{/if}}{{#if reversed}} (reversed){{/if}}</td><td>{{formatTzs amount_tzs}}</td><td>{{actor}} · {{formatDate created_at}}</td><td>{{notes}}</td><td>
-          {{#if can_reverse}}<form method="POST" action="/admin/cashiers/{{../person.id}}/settlement">
-            <input type="hidden" name="organizationId" value="{{../selectedOrg.id}}">
+<div class="settlement-page">
+  <section class="page-head settlement-heading">
+    <div>
+      <a class="settlement-back" href="/admin/cashiers?org={{selectedOrg.id}}">← All cashiers</a>
+      <h2>{{person.full_name}}</h2>
+      <p>Cashier account · Cash collections and commission</p>
+    </div>
+    {{#if account}}<span class="settlement-rate">{{account.rate_percent}}% commission</span>{{/if}}
+  </section>
+  {{#if saved}}<div class="notice notice-success" role="status">Settlement recorded successfully.</div>{{/if}}
+  {{#if installed}}
+    {{#if account}}
+      <section class="settlement-section" aria-labelledby="settlement-due">
+        <div class="settlement-section-head">
+          <div><h3 id="settlement-due">Outstanding settlement</h3><p>Current balances, including opening amounts and all recorded transactions.</p></div>
+          <a class="primary-link settlement-jump" href="#settlement-record">+ Record transaction</a>
+        </div>
+        <div class="settlement-grid settlement-grid-two">
+          <article class="settlement-due-card settlement-in">
+            <div class="settlement-kicker"><span class="settlement-arrow" aria-hidden="true">↓</span> Cashier pays business</div>
+            <strong>{{formatTzs account.net_cashier_pays}} <small>TZS</small></strong>
+            <p>Net cash to collect after agreed commission offset.</p>
+          </article>
+          <article class="settlement-due-card settlement-out">
+            <div class="settlement-kicker"><span class="settlement-arrow" aria-hidden="true">↑</span> Business pays cashier</div>
+            <strong>{{formatTzs account.net_business_pays}} <small>TZS</small></strong>
+            <p>Net amount to pay after agreed offset.</p>
+          </article>
+        </div>
+        <p class="settlement-help">Net amounts assume both sides agree to offset outstanding balances. Nothing is marked paid until you record it.</p>
+      </section>
+      <section class="settlement-section" aria-labelledby="settlement-split">
+        <div class="settlement-section-head">
+          <div><h3 id="settlement-split">Automatic voucher sales split</h3><p>Since {{formatDate account.started_at}} · Cashier vouchers only</p></div>
+        </div>
+        <div class="settlement-panel settlement-split-panel">
+          <div class="settlement-total">
+            <span>Total cash voucher sales</span><strong>{{formatTzs account.cash_sales}} <small>TZS</small></strong>
+          </div>
+          <div class="settlement-split-bar" role="img" aria-label="Business share {{account.business_rate_percent}} percent; cashier commission {{account.rate_percent}} percent">
+            <span class="settlement-split-business" style="flex-grow:{{account.business_rate_percent}}"></span>
+            <span class="settlement-split-cashier" style="flex-grow:{{account.rate_percent}}"></span>
+          </div>
+          <div class="settlement-grid settlement-grid-two settlement-split-values">
+            <div><span class="settlement-legend settlement-business-legend">Business share · {{account.business_rate_percent}}%</span><strong>{{formatTzs account.business_share}} <small>TZS</small></strong></div>
+            <div><span class="settlement-legend settlement-cashier-legend">Cashier commission earned · {{account.rate_percent}}%</span><strong>{{formatTzs account.earned}} <small>TZS</small></strong></div>
+          </div>
+          <p class="settlement-help">Issued, non-voided cashier vouchers count automatically. Gateway payments and admin vouchers are excluded. These are earnings, not proof of payment.</p>
+        </div>
+      </section>
+
+      <div class="settlement-workspace">
+        <section class="settlement-panel settlement-record" id="settlement-record" aria-labelledby="settlement-record-title">
+          <div class="settlement-section-head"><div><h3 id="settlement-record-title">Record a transaction</h3><p>Only record an actual payment or agreed retention.</p></div></div>
+          <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form settlement-form">
+            <input type="hidden" name="organizationId" value="{{selectedOrg.id}}">
             <input type="hidden" name="requestKey" value="{{requestKey}}">
-            <input type="hidden" name="kind" value="reverse"><input type="hidden" name="reversesId" value="{{id}}">
-            <input name="notes" maxlength="500" placeholder="Reason for reversal" required aria-label="Reason for reversal">
-            <button class="secondary-button" type="submit">Reverse</button>
-          </form>{{/if}}</td></tr>
-        {{else}}<tr><td colspan="6">No settlements recorded.</td></tr>{{/each}}
-      </tbody></table></div>
-      {{#if previousPage}}<a href="?org={{selectedOrg.id}}&page={{previousPage}}">Previous</a>{{/if}}
-      {{#if nextPage}}<a href="?org={{selectedOrg.id}}&page={{nextPage}}">Next</a>{{/if}}
-    </section>
+            <label class="settlement-wide"><span>Transaction type</span>
+              <select name="kind" required>
+                <option value="handover">Receive cash from cashier</option>
+                <option value="commission_payment">Pay commission to cashier</option>
+                <option value="offset">Cashier keeps commission (offset)</option>
+              </select>
+            </label>
+            <label><span>Amount (TZS)</span><input name="amount" type="number" inputmode="numeric" min="1" max="1000000000000" step="1" placeholder="e.g. 800" required></label>
+            <label><span>Transaction date (EAT)</span><input name="occurredOn" type="date" min="{{account.start_day}}" max="{{account.today}}" value="{{account.today}}" required></label>
+            <label class="settlement-wide"><span>Note / receipt reference</span><textarea name="notes" rows="2" maxlength="500" placeholder="What was received, paid or retained?" required></textarea></label>
+            <button class="primary-action-button settlement-wide" type="submit">Save transaction</button>
+          </form>
+          <details class="settlement-explain">
+            <summary>How do I record commission correctly?</summary>
+            <p>Example at 20% with no prior balance: for a 1,000 TZS sale, record a 1,000 TZS handover plus a 200 TZS commission payment if you pay the cashier separately. If the cashier keeps the commission, record an 800 TZS handover plus a 200 TZS offset instead.</p>
+            <p>Never record both a commission payment and an offset for the same retained amount. Commission is already accrued in financial reports; do not add it again under Expenses.</p>
+          </details>
+        </section>
+        <section class="settlement-panel settlement-ledger" aria-labelledby="settlement-ledger-title">
+          <div class="settlement-section-head"><div><h3 id="settlement-ledger-title">Cash and commission account</h3><p>Detailed balances before netting</p></div></div>
+          <dl class="settlement-ledger-list">
+            <div><dt>Gross cash accountability</dt><dd>{{formatTzs account.cash_due}} TZS</dd></div>
+            <div><dt>Unpaid commission balance</dt><dd>{{formatTzs account.commission_due}} TZS</dd></div>
+            <div><dt>Cash received from cashier<small>Last: {{#if account.last_handover}}{{account.last_handover}}{{else}}Not recorded{{/if}}</small></dt><dd>{{formatTzs account.handover}} TZS</dd></div>
+            <div><dt>Commission paid separately<small>Last: {{#if account.last_payment}}{{account.last_payment}}{{else}}Not recorded{{/if}}</small></dt><dd>{{formatTzs account.paid}} TZS</dd></div>
+            <div><dt>Commission retained (offset)<small>Last: {{#if account.last_offset}}{{account.last_offset}}{{else}}Not recorded{{/if}}</small></dt><dd>{{formatTzs account.offset_tzs}} TZS</dd></div>
+          </dl>
+          <p class="settlement-help">Negative individual balances indicate overpayment. Net balances above include both sides of the account.</p>
+          <details class="settlement-explain">
+            <summary>Opening balances and reconciliation</summary>
+            <dl class="settlement-ledger-list">
+              <div><dt>Tracking started</dt><dd>{{formatDate account.started_at}}</dd></div>
+              <div><dt>Opening cash due</dt><dd>{{formatTzs account.opening_cash_tzs}} TZS</dd></div>
+              <div><dt>Opening commission due</dt><dd>{{formatTzs account.opening_commission_tzs}} TZS</dd></div>
+            </dl>
+            <p class="settlement-note">{{account.notes}}</p>
+          </details>
+        </section>
+      </div>
+      <section class="settlement-panel settlement-history" aria-labelledby="settlement-history-title">
+        <div class="settlement-section-head"><div><h3 id="settlement-history-title">Transaction history</h3><p>Payments, commission retention and corrections.</p></div></div>
+        <div class="table-wrap">
+          <table class="responsive-table settlement-table">
+            <thead><tr><th>Date</th><th>Transaction</th><th>Amount (TZS)</th><th>Recorded by / at</th><th>Note</th><th>Action</th></tr></thead>
+            <tbody>
+            {{#each entries}}
+              <tr>
+                <td data-label="Date">{{date_label}}</td>
+                <td data-label="Transaction"><div><strong>{{#if reverses_id}}Reversal{{else}}{{kind_label}}{{/if}}</strong>{{#if reverses_id}}<small>{{kind_label}} · #{{reverses_id}}</small>{{/if}}{{#if reversed}}<span class="settlement-reversed">Reversed</span>{{/if}}</div></td>
+                <td data-label="Amount"><strong class="settlement-number">{{formatTzs amount_tzs}}</strong></td>
+                <td data-label="Recorded by"><div>{{actor}}<small>{{formatDate created_at}}</small></div></td>
+                <td data-label="Note" class="settlement-note">{{notes}}</td>
+                <td data-label="Action">
+                  {{#if can_reverse}}
+                    <details class="settlement-correction">
+                      <summary>Reverse</summary>
+                      <form method="POST" action="/admin/cashiers/{{../person.id}}/settlement">
+                        <input type="hidden" name="organizationId" value="{{../selectedOrg.id}}">
+                        <input type="hidden" name="requestKey" value="{{requestKey}}">
+                        <input type="hidden" name="kind" value="reverse"><input type="hidden" name="reversesId" value="{{id}}">
+                        <label><span>Reason for reversal</span><input name="notes" maxlength="500" placeholder="Explain correction" required></label>
+                        <button class="secondary-button" type="submit">Confirm reversal</button>
+                      </form>
+                    </details>
+                  {{else}}<span class="settlement-muted">—</span>{{/if}}
+                </td>
+              </tr>
+            {{else}}
+              <tr><td colspan="6" class="empty"><strong>No settlement transactions yet</strong><small>Cash handovers and commission payments will appear here after recording.</small></td></tr>
+            {{/each}}
+            </tbody>
+          </table>
+        </div>
+        {{#if previousPage}}<a class="settlement-page-link" href="?org={{selectedOrg.id}}&amp;page={{previousPage}}">← Previous</a>{{/if}}
+        {{#if nextPage}}<a class="settlement-page-link" href="?org={{selectedOrg.id}}&amp;page={{nextPage}}">Next →</a>{{/if}}
+      </section>
+    {{else}}
+      <section class="settlement-panel settlement-opening">
+        <div class="settlement-section-head"><div><h3>Set up cashier tracking</h3><p>One-time opening reconciliation</p></div></div>
+        <div class="settlement-warning"><strong>Confirm the balances together before continuing.</strong><p>Pause voucher issuance during reconciliation. Historical cash handovers cannot be inferred from voucher records. Enter zero only if agreed. Opening balances and commission rate are fixed for this tracking account.</p></div>
+        <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form settlement-form">
+          <input type="hidden" name="organizationId" value="{{selectedOrg.id}}"><input type="hidden" name="kind" value="open">
+          <label><span>Cashier owes business (TZS)</span><input name="openingCash" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Gross outstanding cash, before commission offset.</small></label>
+          <label><span>Business owes cashier (TZS)</span><input name="openingCommission" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Unpaid commission from earlier sales.</small></label>
+          <label><span>Commission (%)</span><input name="rate" type="number" min="0" max="100" step="0.01" placeholder="e.g. 20" required><small>Applies to this cashier's future voucher sales.</small></label>
+          <label class="settlement-wide"><span>Agreed reconciliation note</span><textarea name="notes" rows="3" maxlength="500" placeholder="Record the agreement and any relevant references." required></textarea></label>
+          <button class="primary-action-button settlement-wide" type="submit">Confirm opening balances</button>
+        </form>
+      </section>
+    {{/if}}
   {{else}}
-    <section class="panel"><h3>Agree opening balances first</h3>
-      <p>Previous sales are not proof of cash still held. Reconcile all earlier cash handovers and commission with the cashier before enabling tracking. Pause voucher issuance during reconciliation. Enter 0 only when confirmed. The commission rate is fixed for this tracking account.</p>
-      <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form">
-        <input type="hidden" name="organizationId" value="{{selectedOrg.id}}"><input type="hidden" name="kind" value="open">
-        <label><span>Cashier owes business (TZS)</span><input name="openingCash" type="number" min="0" max="1000000000000" step="1" required></label>
-        <label><span>Business owes cashier (TZS)</span><input name="openingCommission" type="number" min="0" max="1000000000000" step="1" required></label>
-        <label><span>Commission (%)</span><input name="rate" type="number" min="0" max="100" step="0.01" required></label>
-        <label><span>Agreed reconciliation note</span><input name="notes" maxlength="500" required></label>
-        <button class="primary-action-button" type="submit">Confirm opening balances</button>
-      </form>
-    </section>
+    <div class="notice" role="status">Settlement migration is not installed. Existing voucher operations are unaffected.</div>
   {{/if}}
-{{else}}<div class="notice">Settlement migration is not installed. Existing voucher operations are unaffected.</div>{{/if}}
+</div>

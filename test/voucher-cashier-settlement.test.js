@@ -72,3 +72,31 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   await assert.rejects(()=>pool.query('DELETE FROM cashier_settlement_entries WHERE id=$1',[original.id]),/append-only/);
 });
 test.after(async()=>{await pool.end();});
+
+test('settlement UI renders real amounts, labelled mobile rows and intact submission fields',()=>{
+  const h=require('handlebars').create();
+  const render=h.compile(fs.readFileSync('views/admin/cashier-settlement.hbs','utf8'));
+  h.registerHelper('formatTzs',v=>Number(v||0).toLocaleString('en-US'));
+  h.registerHelper('formatDate',v=>String(v||''));
+  const context={person:{id:4,full_name:'Adam <test>'},selectedOrg:{id:3},installed:true,requestKey:'form-key',
+    account:{cash_sales:1000,earned:200,business_share:800,business_rate_percent:80,rate_percent:20,
+      net_cashier_pays:800,net_business_pays:0,commission_due:200,cash_due:1000,notes:'<unsafe>',
+      start_day:'2026-12-09',today:'2026-12-09'},
+    entries:[{id:8,kind_label:'Cash received',can_reverse:true,requestKey:'reverse-key',amount_tzs:100,notes:'<unsafe>'}]};
+  const page=render(context);
+  assert.match(page,/Cashier pays business/);
+  assert.match(page,/Business share · 80%/);
+  assert.match(page,/Cashier commission earned · 20%/);
+  assert.match(page,/800 <small>TZS/);
+  assert.match(page,/200 <small>TZS/);
+  assert.match(page,/data-label="Transaction"/);
+  assert.match(page,/name="kind" value="reverse"/);
+  assert.match(page,/name="requestKey" value="reverse-key"/);
+  assert.match(page,/action="\/admin\/cashiers\/4\/settlement"/);
+  assert.match(page,/&lt;unsafe&gt;/);
+  assert.doesNotMatch(page,/<unsafe>/);
+  const opening=render({...context,account:null});
+  for (const name of ['openingCash','openingCommission','rate','notes']) assert.ok(opening.includes('name="'+name+'"'));
+  assert.match(opening,/name="kind" value="open"/);
+  assert.doesNotMatch(opening,/name="kind" required/);
+});
