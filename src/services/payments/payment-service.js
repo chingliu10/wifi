@@ -15,14 +15,14 @@ const getProvider = () => {
   throw new Error(`Unsupported payment provider: ${provider}`);
 };
 
-const checkPaymentStatus = async ({ reference }) => {
+const checkPaymentStatus = async ({ reference, signal }) => {
   const provider = getProvider();
 
   if (typeof provider.checkPaymentStatus !== 'function') {
     throw new Error('Active payment provider does not support status checks');
   }
 
-  return provider.checkPaymentStatus({ reference });
+  return provider.checkPaymentStatus({ reference, signal });
 };
 
 const initiatePayment = async ({

@@ -69,6 +69,8 @@ const {
   getAccountingReport
 } = require('../services/accounting-service');
 
+const { getCashFlowReport } = require('../services/cash-flow-service');
+
 const router = express.Router();
 
 const ADMIN_PAGE_SIZE = 25;
@@ -2128,6 +2130,41 @@ router.get('/cashiers', requireOwnerOrSuperAdmin, async (req, res) => {
   }
 });
 
+
+const cashierSettlement = require('../services/cashier-settlement-service');
+
+router.get('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res) => {
+  try {
+    const {organizations,selectedOrg}=await getSelectedOrganization(req);
+    if (!selectedOrg) return res.status(404).send('Business not found.');
+    const ledger=await cashierSettlement.getLedger({user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,page:req.query.page});
+    return renderAdmin(req,res,'admin/cashier-settlement',{title:'Cashier settlement',organizations,selectedOrg,
+      ...ledger, requestKey:crypto.randomUUID(),
+      entries:ledger.entries?.map(e=>({...e,kind_label:({handover:'Cash received',commission_payment:'Commission paid',offset:'Commission retained'})[e.kind] || e.kind,requestKey:crypto.randomUUID()})),
+      saved:req.query.saved==='1'});
+  } catch(error) {
+    console.error('CASHIER SETTLEMENT:',error.code || error.statusCode || 'unknown');
+    return res.status(error.statusCode || 500).send(error.statusCode ? error.message : 'Unable to load settlement.');
+  }
+});
+
+router.post('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res) => {
+  try {
+    const {selectedOrg}=await getSelectedOrganization(req);
+    if (!selectedOrg) return res.status(404).send('Business not found.');
+    const args={user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,
+      rate:req.body.rate,openingCash:req.body.openingCash,openingCommission:req.body.openingCommission,
+      notes:req.body.notes,kind:req.body.kind,amount:req.body.amount,occurredOn:req.body.occurredOn,
+      requestKey:req.body.requestKey,reversesId:req.body.reversesId};
+    if (req.body.kind==='open') await cashierSettlement.openAccount(args);
+    else await cashierSettlement.recordEntry(args);
+    return res.redirect(303,'/admin/cashiers/'+Number(req.params.id)+'/settlement?org='+selectedOrg.id+'&saved=1');
+  } catch(error) {
+    console.error('CASHIER SETTLEMENT WRITE:',error.code || error.statusCode || 'unknown');
+    return res.status(error.statusCode || 500).send(error.statusCode ? error.message : 'Unable to save settlement.');
+  }
+});
+
 router.post('/cashiers', requireOwnerOrSuperAdmin, async (req, res) => {
   try {
     const { selectedOrg } = await getSelectedOrganization(req);
@@ -3720,9 +3757,17 @@ router.get('/reports', requireOwnerOrSuperAdmin, async (req, res) => {
       to: req.query.to
     });
     const requestedTab = String(req.query.tab || 'profit').toLowerCase();
-    const activeTab = ['profit', 'revenue', 'expenses', 'assets'].includes(requestedTab)
+    const activeTab = ['profit', 'revenue', 'expenses', 'assets', 'cashflow'].includes(requestedTab)
       ? requestedTab
       : 'profit';
+
+    if (activeTab === 'cashflow') {
+      const cashFlow = await getCashFlowReport({organizationId:selectedOrg.id,startDate:range.startDate,endDate:range.endDate});
+      return renderAdmin(req,res,'admin/reports',{
+        titleKey:'reports.title',organizations,selectedOrg,activeTab,tabCashflow:true,cashFlow,
+        filters:{siteId:null,range:buildAccountingRangeView(range)}
+      });
+    }
 
     const report = await getAccountingReport({
       organizationId: selectedOrg.id,
