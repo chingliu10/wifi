@@ -69,6 +69,8 @@ const {
   getAccountingReport
 } = require('../services/accounting-service');
 
+const { getCashFlowReport } = require('../services/cash-flow-service');
+
 const router = express.Router();
 
 const ADMIN_PAGE_SIZE = 25;
@@ -3755,9 +3757,17 @@ router.get('/reports', requireOwnerOrSuperAdmin, async (req, res) => {
       to: req.query.to
     });
     const requestedTab = String(req.query.tab || 'profit').toLowerCase();
-    const activeTab = ['profit', 'revenue', 'expenses', 'assets'].includes(requestedTab)
+    const activeTab = ['profit', 'revenue', 'expenses', 'assets', 'cashflow'].includes(requestedTab)
       ? requestedTab
       : 'profit';
+
+    if (activeTab === 'cashflow') {
+      const cashFlow = await getCashFlowReport({organizationId:selectedOrg.id,startDate:range.startDate,endDate:range.endDate});
+      return renderAdmin(req,res,'admin/reports',{
+        titleKey:'reports.title',organizations,selectedOrg,activeTab,tabCashflow:true,cashFlow,
+        filters:{siteId:null,range:buildAccountingRangeView(range)}
+      });
+    }
 
     const report = await getAccountingReport({
       organizationId: selectedOrg.id,

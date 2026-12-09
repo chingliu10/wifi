@@ -10,3 +10,7 @@
 ## Sales split display
 
 The settlement screen shows the automatic business share and cashier commission independently from gross cash custody and the net payment direction. A 1,000 TZS voucher at 20% adds 800 TZS business share and 200 TZS earned commission. The gateway is not a source of cashier commission. No new database migration is required for this display change. Existing accounts and settlement entries remain unchanged. Retention must still be explicitly recorded as an offset; netting is not proof of payment.
+
+## Cash flow report
+
+Reports → Cash flow shows organization-wide recorded handovers, separate commission payments, non-cash offsets, and net owner-side cashier cash movement for the selected EAT date range. Outstanding gross receivables/payables and overpayments include opening balances and all valid sales and settlements through the selected end date. Voids/reversals restate the original period. No site filter is offered because entries lack immutable site attribution. Gateway net payments, manual expenses (commission separate) and asset purchases are reference indicators only, not reconciled cash or bank movements. No full cash balance, statement of cash flows or balance sheet is inferred. No migration beyond 025 is needed; read-only report, no new financial records.

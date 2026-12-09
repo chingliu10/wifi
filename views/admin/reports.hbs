@@ -23,6 +23,9 @@
     </select>
   </label>
 
+  {{#if tabCashflow}}
+  <label><span>{{t 'common.site'}}</span><select disabled><option>All sites (organization-wide)</option></select></label>
+  {{else}}
   <label>
     <span>{{t 'common.site'}}</span>
     <select name="siteId">
@@ -32,6 +35,7 @@
       {{/each}}
     </select>
   </label>
+  {{/if}}
 
   <label class="accounting-custom-date">
     <span>{{t 'common.from'}}</span>
@@ -69,7 +73,77 @@
   <a class="{{#if tabAssets}}active{{/if}}" href="/admin/reports?org={{selectedOrg.id}}&tab=assets&range={{filters.range.range}}{{#if filters.siteId}}&siteId={{filters.siteId}}{{/if}}">
     {{t 'reports.tab.assets'}}
   </a>
+  <a class="{{#if tabCashflow}}active{{/if}}" href="/admin/reports?org={{selectedOrg.id}}&amp;tab=cashflow&amp;range={{filters.range.range}}{{#if filters.range.isCustom}}&amp;from={{filters.range.startDate}}&amp;to={{filters.range.endDate}}{{/if}}">Cash flow</a>
 </nav>
+
+{{#if tabCashflow}}
+  <section class="panel accounting-explainer">
+    <h3>Cash flow &amp; cashier balances</h3>
+    <p>Actual recorded cash movements between cashiers and the business, separate from sales revenue and profit. This report is organization-wide because historical settlement entries do not have a site allocation.</p>
+  </section>
+  {{#if cashFlow.installed}}
+    {{#unless cashFlow.hasAccounts}}<div class="notice">No cashier accounts were tracking by the selected end date. Historical unrecorded cash movements are not included.</div>{{/unless}}
+    <section class="accounting-kpi-grid">
+      <article><span>Cash received from cashiers</span><strong>{{formatTzs cashFlow.totals.cash_received}} TZS</strong><small>Recorded handovers in selected period</small></article>
+      <article><span>Commission paid to cashiers</span><strong>{{formatTzs cashFlow.totals.commission_paid}} TZS</strong><small>Actual separately recorded payouts</small></article>
+      <article><span>Commission retained</span><strong>{{formatTzs cashFlow.totals.commission_retained}} TZS</strong><small>Non-cash offset; not a separate payout</small></article>
+      <article class="accounting-profit-card {{#if cashFlow.totals.net_negative}}is-negative{{else}}{{#if cashFlow.totals.net_positive}}is-positive{{else}}is-neutral{{/if}}{{/if}}"><span>Net cashier cash movement</span><strong>{{formatTzs cashFlow.totals.net_cash}} TZS</strong><small>Handovers minus separate payouts</small></article>
+    </section>
+    <section class="accounting-report-grid">
+      <article class="panel accounting-pnl">
+        <div class="panel-head"><div><h3>Recorded cashier cash flow</h3><p>Selected period · TZS</p></div></div>
+        <div class="pnl-section">
+          <h4>Cash inflow</h4>
+          <div><span>Cash received from cashiers</span><strong>{{formatTzs cashFlow.totals.cash_received}} TZS</strong></div>
+          <h4>Cash outflow</h4>
+          <div><span>Commission actually paid</span><strong>{{formatTzs cashFlow.totals.commission_paid}} TZS</strong></div>
+        </div>
+        <div class="pnl-bottom-line {{#if cashFlow.totals.net_negative}}is-negative{{else}}{{#if cashFlow.totals.net_positive}}is-positive{{else}}is-neutral{{/if}}{{/if}}"><span>Net cashier cash movement</span><strong>{{formatTzs cashFlow.totals.net_cash}} TZS</strong><small>Not the total cash balance of the business.</small></div>
+        <div class="report-finance-separator"></div>
+        <div class="report-source-list">
+          <div><span>Commission earned (accrual, not payout)</span><strong>{{formatTzs cashFlow.totals.commission_earned}} TZS</strong></div>
+          <div><span>Commission retained (non-cash offset)</span><strong>{{formatTzs cashFlow.totals.commission_retained}} TZS</strong></div>
+        </div>
+        <p class="muted-copy">Commission payouts and offsets do not create another P&amp;L expense. Reversals remove the original movement from its original transaction period.</p>
+      </article>
+      <article class="panel accounting-pnl">
+        <div class="panel-head"><div><h3>Outstanding cashier balances</h3><p>As of {{#if filters.range.endDate}}{{filters.range.endDate}}{{else}}now{{/if}} · includes opening balances and earlier periods</p></div></div>
+        <div class="pnl-section">
+          <h4>Cashier-related assets / amounts receivable</h4>
+          <div><span>Gross cash still due from cashiers</span><strong>{{formatTzs cashFlow.totals.cash_receivable}} TZS</strong></div>
+          <div><span>Excess commission paid or credited</span><strong>{{formatTzs cashFlow.totals.commission_overpayment}} TZS</strong></div>
+        </div>
+        <div class="pnl-section">
+          <h4>Cashier-related liabilities / amounts payable</h4>
+          <div><span>Unpaid commission balance</span><strong>{{formatTzs cashFlow.totals.commission_payable}} TZS</strong></div>
+          <div><span>Excess cash handed over</span><strong>{{formatTzs cashFlow.totals.cash_overpayment}} TZS</strong></div>
+        </div>
+        <p class="muted-copy">Gross balances by cashier; no automatic netting between different people. Voids and corrections restate earlier records. This is not a complete balance sheet.</p>
+      </article>
+    </section>
+    <section class="panel table-panel">
+      <div class="panel-head"><div><h3>Cashier-by-cashier reconciliation</h3><p>Movements in the selected period; outstanding balances at the end of the period.</p></div></div>
+      <div class="table-wrap"><table class="responsive-table">
+        <thead><tr><th>Cashier</th><th>Cash received</th><th>Commission paid</th><th>Retained</th><th>Net cash</th><th>Cash due</th><th>Commission due</th></tr></thead>
+        <tbody>{{#each cashFlow.cashiers}}
+          <tr><td data-label="Cashier"><a class="table-action-link" href="/admin/cashiers/{{cashier_user_id}}/settlement?org={{../selectedOrg.id}}">{{full_name}}</a></td><td data-label="Cash received">{{formatTzs cash_received}} TZS</td><td data-label="Commission paid">{{formatTzs commission_paid}} TZS</td><td data-label="Retained">{{formatTzs commission_retained}} TZS</td><td data-label="Net cash"><strong>{{formatTzs net_cash}} TZS</strong></td><td data-label="Cash due">{{formatTzs cash_due}} TZS</td><td data-label="Commission due">{{formatTzs commission_due}} TZS</td></tr>
+        {{else}}<tr><td colspan="7" class="empty">No tracked cashier accounts for this date.</td></tr>{{/each}}</tbody>
+      </table></div>
+    </section>
+  {{else}}
+    <div class="notice">Cashier settlement migration 025 is not installed. Cashier cash movements and balances are unavailable.</div>
+  {{/if}}
+  <section class="panel accounting-pnl">
+    <div class="panel-head"><div><h3>Other financial records</h3><p>Selected period · reference amounts, not confirmed bank or cash movements</p></div></div>
+    <div class="pnl-section">
+      <div><span>Gateway net customer payments (not verified withdrawals)</span><strong>{{formatTzs cashFlow.indicators.gateway_net}} TZS</strong></div>
+      <div><span>Recorded operating expenses excluding commission</span><strong>{{formatTzs cashFlow.indicators.recorded_operating}} TZS</strong></div>
+      <div><span>Manually recorded commission expenses</span><strong>{{formatTzs cashFlow.indicators.manual_commission}} TZS</strong></div>
+      <div><span>Recorded asset acquisitions</span><strong>{{formatTzs cashFlow.indicators.asset_purchases}} TZS</strong></div>
+    </div>
+    <p>These amounts are deliberately not combined with cashier cash flow. Gateway settlement, bank balances, expense payment dates, financing and asset payment status are not independently reconciled. Manual commission expenses may overlap cashier payouts.</p>
+  </section>
+{{/if}}
 
 {{#if tabProfit}}
   <section class="accounting-kpi-grid">
