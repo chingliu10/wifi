@@ -2128,6 +2128,41 @@ router.get('/cashiers', requireOwnerOrSuperAdmin, async (req, res) => {
   }
 });
 
+
+const cashierSettlement = require('../services/cashier-settlement-service');
+
+router.get('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res) => {
+  try {
+    const {organizations,selectedOrg}=await getSelectedOrganization(req);
+    if (!selectedOrg) return res.status(404).send('Business not found.');
+    const ledger=await cashierSettlement.getLedger({user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,page:req.query.page});
+    return renderAdmin(req,res,'admin/cashier-settlement',{title:'Cashier settlement',organizations,selectedOrg,
+      ...ledger, requestKey:crypto.randomUUID(),
+      entries:ledger.entries?.map(e=>({...e,requestKey:crypto.randomUUID()})),
+      saved:req.query.saved==='1'});
+  } catch(error) {
+    console.error('CASHIER SETTLEMENT:',error.code || error.statusCode || 'unknown');
+    return res.status(error.statusCode || 500).send(error.statusCode ? error.message : 'Unable to load settlement.');
+  }
+});
+
+router.post('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res) => {
+  try {
+    const {selectedOrg}=await getSelectedOrganization(req);
+    if (!selectedOrg) return res.status(404).send('Business not found.');
+    const args={user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,
+      rate:req.body.rate,openingCash:req.body.openingCash,openingCommission:req.body.openingCommission,
+      notes:req.body.notes,kind:req.body.kind,amount:req.body.amount,occurredOn:req.body.occurredOn,
+      requestKey:req.body.requestKey,reversesId:req.body.reversesId};
+    if (req.body.kind==='open') await cashierSettlement.openAccount(args);
+    else await cashierSettlement.recordEntry(args);
+    return res.redirect(303,'/admin/cashiers/'+Number(req.params.id)+'/settlement?org='+selectedOrg.id+'&saved=1');
+  } catch(error) {
+    console.error('CASHIER SETTLEMENT WRITE:',error.code || error.statusCode || 'unknown');
+    return res.status(error.statusCode || 500).send(error.statusCode ? error.message : 'Unable to save settlement.');
+  }
+});
+
 router.post('/cashiers', requireOwnerOrSuperAdmin, async (req, res) => {
   try {
     const { selectedOrg } = await getSelectedOrganization(req);

@@ -1,0 +1,44 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const crypto=require('node:crypto');
+const url=process.env.TEST_DATABASE_URL;
+if (url) process.env.DATABASE_URL=url;
+const pool=require('../src/config/database');
+const ledger=require('../src/services/cashier-settlement-service');
+const {createClientOwner,createCashier}=require('../src/services/auth-service');
+test('settlement access rejects cashier and cross-tenant owner before database access',async()=>{
+  await assert.rejects(()=>ledger.getLedger({user:{id:1,role:'cashier',organization_id:1},organizationId:1,cashierId:1}),/Owner access/);
+  await assert.rejects(()=>ledger.getLedger({user:{id:1,role:'client_owner',organization_id:1},organizationId:2,cashierId:1}),/Access denied/);
+});
+test('settlement template compiles',()=>{
+  require('express-handlebars').create().handlebars.precompile(fs.readFileSync('views/admin/cashier-settlement.hbs','utf8'));
+});
+test('opening, handover, payout, offset, idempotency, reversal and tenant scope', {skip:!url},async()=>{
+  const suffix=crypto.randomUUID();
+  const org=(await pool.query("INSERT INTO organizations(name,slug,active) VALUES($1,$2,true) RETURNING id",['Settlement '+suffix,suffix])).rows[0];
+  const site=(await pool.query("INSERT INTO sites(organization_id,name,slug,brand_name,active) VALUES($1,$2,$3,$4,true) RETURNING id",[org.id,'Site',suffix,'WiFi'])).rows[0];
+  const user=await createClientOwner({organizationId:org.id,fullName:'Owner',username:'o-'+suffix,password:'Test123456!'});
+  const c=await createCashier({organizationId:org.id,siteId:site.id,fullName:'Cashier',username:'c-'+suffix,password:'Test123456!'});
+  const a={user,organizationId:org.id,cashierId:c.id};
+  await assert.rejects(()=>ledger.openAccount({...a,rate:'20',openingCash:'',openingCommission:'2800',notes:'Agreed'}),/explicit/);
+  await ledger.openAccount({...a,rate:'20',openingCash:'10000',openingCommission:'2800',notes:'Agreed'});
+  let report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.net_due),7200);
+  const occurredOn=report.account.today;
+  const entry={...a,kind:'handover',amount:'4000',occurredOn,notes:'Cash received',requestKey:crypto.randomUUID()};
+  await ledger.recordEntry(entry); await ledger.recordEntry(entry);
+  await ledger.recordEntry({...a,kind:'commission_payment',amount:'800',occurredOn,notes:'Paid',requestKey:crypto.randomUUID()});
+  await ledger.recordEntry({...a,kind:'offset',amount:'2000',occurredOn,notes:'Agreed retained',requestKey:crypto.randomUUID()});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.cash_due),4000);
+  assert.equal(Number(report.account.commission_due),0);
+  assert.equal(Number(report.account.net_due),4000);
+  const original=report.entries.find(e=>e.kind==='handover');
+  await ledger.recordEntry({...a,kind:'reverse',reversesId:original.id,notes:'Correction',requestKey:crypto.randomUUID()});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.cash_due),8000);
+  assert.equal(report.account.last_handover,null);
+  await assert.rejects(()=>pool.query('DELETE FROM cashier_settlement_entries WHERE id=$1',[original.id]),/append-only/);
+});
+test.after(async()=>{await pool.end();});

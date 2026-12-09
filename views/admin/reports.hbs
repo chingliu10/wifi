@@ -237,7 +237,7 @@
 
 {{#if tabExpenses}}
   <section class="accounting-kpi-grid">
-    <article><span>{{t 'reports.recordedExpenses'}}</span><strong>{{formatTzs report.summary.manual_expenses}} TZS</strong><small>{{t 'reports.manualCostsHint'}}</small></article>
+    <article><span>{{t 'reports.recordedExpenses'}}</span><strong>{{formatTzs report.summary.manual_expenses}} TZS</strong><small>Includes automatically accrued cashier commission when settlement tracking is enabled.</small></article>
     <article><span>{{t 'expenses.category.bandwidth'}}</span><strong>{{formatTzs report.summary.bandwidth_expense}} TZS</strong><small>{{t 'reports.costOfService'}}</small></article>
     <article><span>{{t 'expenses.category.voucher_commission'}}</span><strong>{{formatTzs report.summary.voucher_commission}} TZS</strong><small>{{t 'reports.sellingCosts'}}</small></article>
     <article><span>{{t 'reports.operatingExpenses'}}</span><strong>{{formatTzs report.summary.operating_expenses}} TZS</strong><small>{{t 'reports.otherOperatingExpenses'}}</small></article>

@@ -426,6 +426,8 @@ const getAccountingReport = async ({
   endDate = null
 }) => {
   const safeSiteId = normalizeOptionalId(siteId);
+  const installed = (await pool.query("SELECT to_regclass('cashier_settlement_report_expenses') AS name")).rows[0].name;
+  const expenseSource = installed ? 'cashier_settlement_report_expenses' : 'accounting_expenses';
 
   const [
     summaryResult,
@@ -503,7 +505,7 @@ const getAccountingReport = async ({
             COALESCE(SUM(amount_tzs) FILTER (
               WHERE category NOT IN ('bandwidth', 'voucher_commission')
             ), 0)::BIGINT AS operating
-          FROM accounting_expenses
+          FROM ${expenseSource}
           WHERE organization_id = $1
             AND status = 'active'
             AND (
@@ -546,7 +548,7 @@ const getAccountingReport = async ({
           category,
           COUNT(*)::INTEGER AS entries,
           SUM(amount_tzs)::BIGINT AS amount
-        FROM accounting_expenses
+        FROM ${expenseSource}
         WHERE organization_id = $1
           AND status = 'active'
           AND ($2::bigint IS NULL OR site_id = $2)
@@ -601,7 +603,7 @@ const getAccountingReport = async ({
           SELECT
             expense_date AS day,
             SUM(amount_tzs)::BIGINT AS amount
-          FROM accounting_expenses
+          FROM ${expenseSource}
           WHERE organization_id = $1
             AND status = 'active'
             AND ($2::bigint IS NULL OR site_id = $2)
@@ -672,7 +674,7 @@ const getAccountingReport = async ({
           SELECT
             site_id,
             SUM(amount_tzs)::BIGINT AS amount
-          FROM accounting_expenses
+          FROM ${expenseSource}
           WHERE organization_id = $1
             AND status = 'active'
             AND site_id IS NOT NULL
@@ -724,7 +726,7 @@ const getAccountingReport = async ({
     ? await pool.query(
         `
           SELECT COALESCE(SUM(amount_tzs), 0)::BIGINT AS amount
-          FROM accounting_expenses
+          FROM ${expenseSource}
           WHERE organization_id = $1
             AND status = 'active'
             AND site_id IS NULL

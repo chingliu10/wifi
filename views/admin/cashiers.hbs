@@ -95,6 +95,7 @@
               {{/if}}
             </td>
             <td data-label="{{t 'common.actions'}}">
+              <a class="table-action-link" href="/admin/cashiers/{{id}}/settlement?org={{../selectedOrg.id}}">Settlement</a>
               <form method="POST" action="/admin/cashiers/{{id}}/toggle" class="inline-action-form">
                 <input type="hidden" name="organizationId" value="{{../selectedOrg.id}}">
                 {{#if active}}
