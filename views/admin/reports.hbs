@@ -101,7 +101,7 @@
         <div class="pnl-bottom-line {{#if cashFlow.totals.net_negative}}is-negative{{else}}{{#if cashFlow.totals.net_positive}}is-positive{{else}}is-neutral{{/if}}{{/if}}"><span>Net cashier cash movement</span><strong>{{formatTzs cashFlow.totals.net_cash}} TZS</strong><small>Not the total cash balance of the business.</small></div>
         <div class="report-finance-separator"></div>
         <div class="report-source-list">
-          <div><span>Commission earned (accrual, not payout)</span><strong>{{formatTzs cashFlow.totals.commission_earned}} TZS</strong></div>
+          <div><span>Commission earned on redeemed vouchers (not payout)</span><strong>{{formatTzs cashFlow.totals.commission_earned}} TZS</strong></div>
           <div><span>Commission retained (non-cash offset)</span><strong>{{formatTzs cashFlow.totals.commission_retained}} TZS</strong></div>
         </div>
         <p class="muted-copy">Commission payouts and offsets do not create another P&amp;L expense. Reversals remove the original movement from its original transaction period.</p>
@@ -131,7 +131,7 @@
       </table></div>
     </section>
   {{else}}
-    <div class="notice">Cashier settlement migration 025 is not installed. Cashier cash movements and balances are unavailable.</div>
+    <div class="notice">Cashier redemption-based settlement migration 026 is required. Cashier cash movements and balances are unavailable.</div>
   {{/if}}
   <section class="panel accounting-pnl">
     <div class="panel-head"><div><h3>Other financial records</h3><p>Selected period · reference amounts, not confirmed bank or cash movements</p></div></div>
@@ -311,7 +311,7 @@
 
 {{#if tabExpenses}}
   <section class="accounting-kpi-grid">
-    <article><span>{{t 'reports.recordedExpenses'}}</span><strong>{{formatTzs report.summary.manual_expenses}} TZS</strong><small>Includes automatically accrued cashier commission when settlement tracking is enabled.</small></article>
+    <article><span>{{t 'reports.recordedExpenses'}}</span><strong>{{formatTzs report.summary.manual_expenses}} TZS</strong><small>Includes automatically accrued commission on redeemed cashier vouchers when settlement tracking is enabled.</small></article>
     <article><span>{{t 'expenses.category.bandwidth'}}</span><strong>{{formatTzs report.summary.bandwidth_expense}} TZS</strong><small>{{t 'reports.costOfService'}}</small></article>
     <article><span>{{t 'expenses.category.voucher_commission'}}</span><strong>{{formatTzs report.summary.voucher_commission}} TZS</strong><small>{{t 'reports.sellingCosts'}}</small></article>
     <article><span>{{t 'reports.operatingExpenses'}}</span><strong>{{formatTzs report.summary.operating_expenses}} TZS</strong><small>{{t 'reports.otherOperatingExpenses'}}</small></article>

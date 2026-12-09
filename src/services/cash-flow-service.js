@@ -5,7 +5,7 @@ const pool = require('../config/database');
 const getCashFlowReport = async ({organizationId,startDate=null,endDate=null}) => {
   if (!Number.isSafeInteger(Number(organizationId)) || Number(organizationId)<1) throw new Error('Invalid organization.');
   const params=[organizationId,startDate,endDate];
-  const installed=Boolean((await pool.query("SELECT to_regclass('public.cashier_settlement_accounts') IS NOT NULL AND to_regclass('public.cashier_settlement_entries') IS NOT NULL AND to_regclass('public.cashier_settlement_sales') IS NOT NULL AS ready")).rows[0].ready);
+  const installed=Boolean((await pool.query("SELECT to_regclass('public.cashier_settlement_accounts') IS NOT NULL AND to_regclass('public.cashier_settlement_entries') IS NOT NULL AND to_regclass('public.cashier_settlement_redeemed_sales') IS NOT NULL AS ready")).rows[0].ready);
   const indicators=(await pool.query(`
     SELECT
       (SELECT COALESCE(SUM(COALESCE(net_amount_tzs,amount_tzs-COALESCE(gateway_fee_tzs,0))),0)::bigint
@@ -45,9 +45,9 @@ const getCashFlowReport = async ({organizationId,startDate=null,endDate=null}) =
     ), sales AS (
       SELECT cashier_user_id,
         sum(sale_price_tzs)::bigint AS gross_total, sum(commission_tzs)::bigint AS earned_total,
-        COALESCE(sum(commission_tzs) FILTER (WHERE $2::date IS NULL OR (issued_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date >= $2),0)::bigint AS earned_period
-      FROM cashier_settlement_sales
-      WHERE organization_id=$1 AND ($3::date IS NULL OR (issued_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date <= $3)
+        COALESCE(sum(commission_tzs) FILTER (WHERE $2::date IS NULL OR (redeemed_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date >= $2),0)::bigint AS earned_period
+      FROM cashier_settlement_redeemed_sales
+      WHERE organization_id=$1 AND ($3::date IS NULL OR (redeemed_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date <= $3)
       GROUP BY cashier_user_id
     )
     SELECT a.cashier_user_id,a.full_name,

@@ -35,7 +35,7 @@
         </div>
         <div class="settlement-panel settlement-split-panel">
           <div class="settlement-total">
-            <span>Total cash voucher sales</span><strong>{{formatTzs account.cash_sales}} <small>TZS</small></strong>
+            <span>Total redeemed cashier voucher sales</span><strong>{{formatTzs account.cash_sales}} <small>TZS</small></strong>
           </div>
           <div class="settlement-split-bar" role="img" aria-label="Business share {{account.business_rate_percent}} percent; cashier commission {{account.rate_percent}} percent">
             <span class="settlement-split-business" style="flex-grow:{{account.business_rate_percent}}"></span>
@@ -45,7 +45,7 @@
             <div><span class="settlement-legend settlement-business-legend">Business share · {{account.business_rate_percent}}%</span><strong>{{formatTzs account.business_share}} <small>TZS</small></strong></div>
             <div><span class="settlement-legend settlement-cashier-legend">Cashier commission earned · {{account.rate_percent}}%</span><strong>{{formatTzs account.earned}} <small>TZS</small></strong></div>
           </div>
-          <p class="settlement-help">Issued, non-voided cashier vouchers count automatically. Gateway payments and admin vouchers are excluded. These are earnings, not proof of payment.</p>
+          <p class="settlement-help">Only successfully redeemed, non-voided cashier vouchers count, from the tracking start time. Unused, cancelled and expired vouchers earn nothing. Gateway payments and admin vouchers are excluded. These amounts are not proof of cash handover.</p>
         </div>
       </section>
 
@@ -69,7 +69,7 @@
           </form>
           <details class="settlement-explain">
             <summary>How do I record commission correctly?</summary>
-            <p>Example at 20% with no prior balance: for a 1,000 TZS sale, record a 1,000 TZS handover plus a 200 TZS commission payment if you pay the cashier separately. If the cashier keeps the commission, record an 800 TZS handover plus a 200 TZS offset instead.</p>
+            <p>Example at 20% with no prior balance: for a redeemed 1,000 TZS voucher, record a 1,000 TZS handover plus a 200 TZS commission payment if you pay the cashier separately. If the cashier keeps the commission, record an 800 TZS handover plus a 200 TZS offset instead.</p>
             <p>Never record both a commission payment and an offset for the same retained amount. Commission is already accrued in financial reports; do not add it again under Expenses.</p>
           </details>
         </section>
@@ -134,7 +134,7 @@
     {{else}}
       <section class="settlement-panel settlement-opening">
         <div class="settlement-section-head"><div><h3>Set up cashier tracking</h3><p>One-time opening reconciliation</p></div></div>
-        <div class="settlement-warning"><strong>Confirm the balances together before continuing.</strong><p>Pause voucher issuance during reconciliation. Historical cash handovers cannot be inferred from voucher records. Enter zero only if agreed. Opening balances and commission rate are fixed for this tracking account.</p></div>
+        <div class="settlement-warning"><strong>Confirm the balances together before continuing.</strong><p>Pause cashier issuance and avoid voucher redemptions during reconciliation. Include only recognized sales before tracking starts in the opening balances; unused vouchers will count when redeemed later. Historical cash handovers cannot be inferred from voucher records. Enter zero only if agreed. Opening balances and commission rate are fixed for this tracking account.</p></div>
         <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form settlement-form">
           <input type="hidden" name="organizationId" value="{{selectedOrg.id}}"><input type="hidden" name="kind" value="open">
           <label><span>Cashier owes business (TZS)</span><input name="openingCash" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Gross outstanding cash, before commission offset.</small></label>
