@@ -36,7 +36,10 @@ const balances = async (db,org,cid) => (await db.query(`
     (a.commission_bps::numeric / 100)::text AS rate_percent,
     (NOW() AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS today,
     (a.started_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS start_day,
-    sales.cash_sales, sales.earned, entries.handover, entries.paid, entries.offset_tzs,
+    sales.cash_sales, sales.earned,
+    sales.cash_sales - sales.earned AS business_share,
+    ((10000 - a.commission_bps)::numeric / 100)::text AS business_rate_percent,
+    entries.handover, entries.paid, entries.offset_tzs,
     entries.last_handover, entries.last_payment, entries.last_offset,
     a.opening_cash_tzs + sales.cash_sales - entries.handover - entries.offset_tzs AS cash_due,
     a.opening_commission_tzs + sales.earned - entries.paid - entries.offset_tzs AS commission_due,
@@ -67,6 +70,9 @@ const getLedger = async args => {
   if (!await installed()) return {person,installed:false};
   const account=await balances(pool,org,cid);
   if (!account) return {person,installed:true,account:null};
+  const net=BigInt(account.net_due);
+  account.net_cashier_pays=(net>0n?net:0n).toString();
+  account.net_business_pays=(net<0n?-net:0n).toString();
   const page=Math.max(1,Math.min(100000,Math.floor(Number(args.page)||1)));
   const result=await pool.query(`
     SELECT e.*, e.occurred_on::text AS date_label, u.full_name AS actor,

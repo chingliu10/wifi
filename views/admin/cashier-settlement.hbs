@@ -11,18 +11,35 @@
       <p>Opening cash due: {{formatTzs account.opening_cash_tzs}} TZS · Opening commission due: {{formatTzs account.opening_commission_tzs}} TZS</p>
       <p>Opening reconciliation: {{account.notes}}</p>
     </section>
+    <section class="panel">
+      <h3>Automatic voucher sales split</h3>
+      <p>Only paid-at-issuance vouchers attributed to this cashier since tracking began, excluding voided sales. Payment gateway sales and admin-issued vouchers do not earn cashier commission.</p>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Cash voucher sales (100%)</span><strong>{{formatTzs account.cash_sales}} TZS</strong></article>
+        <article class="stat-card"><span>Business share ({{account.business_rate_percent}}%)</span><strong>{{formatTzs account.business_share}} TZS</strong><small>Sales less earned commission, before other costs.</small></article>
+        <article class="stat-card"><span>Cashier commission earned ({{account.rate_percent}}%)</span><strong>{{formatTzs account.earned}} TZS</strong></article>
+      </div>
+      <p>These are cumulative sales shares, not necessarily the amounts still owed after payments or opening balances.</p>
+    </section>
+    <section class="panel">
+      <h3>Outstanding settlement — net payment</h3>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Cashier pays business (after netting)</span><strong>{{formatTzs account.net_cashier_pays}} TZS</strong></article>
+        <article class="stat-card"><span>Business pays cashier (after netting)</span><strong>{{formatTzs account.net_business_pays}} TZS</strong></article>
+        <article class="stat-card"><span>Unpaid commission before netting</span><strong>{{formatTzs account.commission_due}} TZS</strong></article>
+      </div>
+      <p>Net payment assumes both parties agree to offset their outstanding balances. Commission is not marked as paid automatically. If the cashier keeps commission, record that retained commission as an offset and record only the actual cash received as a handover. Do not pay the retained amount again.</p>
+    </section>
+    <section class="panel"><h3>Cash and commission ledger</h3></section>
     <section class="stats-grid">
-      <article class="stat-card"><span>Cash sales since opening</span><strong>{{formatTzs account.cash_sales}} TZS</strong></article>
-      <article class="stat-card"><span>Commission earned since opening</span><strong>{{formatTzs account.earned}} TZS</strong></article>
       <article class="stat-card"><span>Cash received</span><strong>{{formatTzs account.handover}} TZS</strong><small>Last handover: {{#if account.last_handover}}{{account.last_handover}}{{else}}Not recorded{{/if}}</small></article>
       <article class="stat-card"><span>Commission paid separately</span><strong>{{formatTzs account.paid}} TZS</strong><small>Last payment: {{#if account.last_payment}}{{account.last_payment}}{{else}}Not recorded{{/if}}</small></article>
       <article class="stat-card"><span>Commission retained (offset)</span><strong>{{formatTzs account.offset_tzs}} TZS</strong><small>Last offset: {{#if account.last_offset}}{{account.last_offset}}{{else}}Not recorded{{/if}}</small></article>
-      <article class="stat-card"><span>Cashier owes business</span><strong>{{formatTzs account.cash_due}} TZS</strong></article>
-      <article class="stat-card"><span>Business owes cashier</span><strong>{{formatTzs account.commission_due}} TZS</strong></article>
-      <article class="stat-card"><span>Net due to business</span><strong>{{formatTzs account.net_due}} TZS</strong><small>Negative means the business owes the cashier.</small></article>
+      <article class="stat-card"><span>Gross cash accountability (before netting)</span><strong>{{formatTzs account.cash_due}} TZS</strong></article>
+      <article class="stat-card"><span>Commission balance (before netting)</span><strong>{{formatTzs account.commission_due}} TZS</strong></article>
     </section>
     <section class="panel"><h3>Record a settlement</h3>
-      <p>Record cash received, separate commission paid, or agreed commission retained by the cashier. A negative individual balance indicates an overpayment. Do not record retained commission as a second cash payment.</p>
+      <p>Example at 20% with no prior balances: on a 1,000 TZS cash sale, either record a 1,000 TZS handover and a 200 TZS commission payment, or record an 800 TZS handover and a 200 TZS offset if the cashier keeps the commission. Never record both a commission payment and an offset for the same retained amount. A negative ledger balance indicates an overpayment.</p>
       <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form">
         <input type="hidden" name="organizationId" value="{{selectedOrg.id}}">
         <input type="hidden" name="requestKey" value="{{requestKey}}">

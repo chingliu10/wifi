@@ -36,6 +36,12 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   report=await ledger.getLedger(a);
   assert.equal(Number(report.account.cash_sales),1000);
   assert.equal(Number(report.account.earned),200);
+  assert.equal(Number(report.account.business_share),800);
+  assert.equal(Number(report.account.business_rate_percent),80);
+  assert.equal(Number(report.account.net_due),8000);
+  assert.equal(Number(report.account.net_cashier_pays),8000);
+  assert.equal(Number(report.account.net_business_pays),0);
+  assert.equal(Number(report.account.commission_due),3000);
   const pnl=await getAccountingReport({organizationId:org.id,startDate:occurredOn,endDate:occurredOn});
   assert.equal(pnl.summary.voucher_commission,200);
   assert.equal(pnl.summary.voucher_gross,0);
@@ -43,6 +49,8 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   report=await ledger.getLedger(a);
   assert.equal(Number(report.account.cash_sales),0);
   assert.equal(Number(report.account.earned),0);
+  assert.equal(Number(report.account.business_share),0);
+  assert.equal(Number(report.account.net_cashier_pays),7200);
   assert.equal((await getAccountingReport({organizationId:org.id,startDate:occurredOn,endDate:occurredOn})).summary.voucher_commission,0);
   const entry={...a,kind:'handover',amount:'4000',occurredOn,notes:'Cash received',requestKey:crypto.randomUUID()};
   await ledger.recordEntry(entry); await ledger.recordEntry(entry);
@@ -57,6 +65,10 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   report=await ledger.getLedger(a);
   assert.equal(Number(report.account.cash_due),8000);
   assert.equal(report.account.last_handover,null);
+  await ledger.recordEntry({...a,kind:'handover',amount:'9000',occurredOn,notes:'Overpayment',requestKey:crypto.randomUUID()});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.net_cashier_pays),0);
+  assert.equal(Number(report.account.net_business_pays),1000);
   await assert.rejects(()=>pool.query('DELETE FROM cashier_settlement_entries WHERE id=$1',[original.id]),/append-only/);
 });
 test.after(async()=>{await pool.end();});

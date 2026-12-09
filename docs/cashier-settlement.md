@@ -6,3 +6,7 @@
 - Record physical handovers, commission payments, and agreed offsets separately. Offsets reduce both balances. Reversal is append-only and preserves the original record. Last transaction dates exclude reversed entries. Negative balances indicate excess payment.
 - Existing P&L recognizes revenue at first voucher use; the new commission expense accrues at issuance (timing can differ). Existing manual expenses remain intact. Do not enter the same new cashier commission as a manual expense; review existing manual commission on the cutover day for overlap. Opening liabilities and settlements are not new expenses.
 - Run npm run test:vouchers using an isolated TEST_DATABASE_URL after migration. Back up production first; apply only migration 025 using psql in a staging copy first, then deploy code. Do not roll back by deleting ledger data. If reverting the app, retain the tables.
+
+## Sales split display
+
+The settlement screen shows the automatic business share and cashier commission independently from gross cash custody and the net payment direction. A 1,000 TZS voucher at 20% adds 800 TZS business share and 200 TZS earned commission. The gateway is not a source of cashier commission. No new database migration is required for this display change. Existing accounts and settlement entries remain unchanged. Retention must still be explicitly recorded as an offset; netting is not proof of payment.
