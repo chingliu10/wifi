@@ -128,6 +128,11 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(Number(report.account.cash_due),1000);
   assert.equal(Number(report.account.commission_due),400);
   assert.equal(Number(report.account.net_due),600);
+  assert.equal(Number(report.account.recent_cash_sales),2000);
+  assert.equal(Number(report.account.recent_earned),400);
+  assert.equal(Number(report.account.recent_business_share),1600);
+  assert.equal(Number(report.account.carry_business_pays),1000);
+  assert.equal(Number(report.account.carry_cashier_pays),0);
   const redeemedPnl=await getAccountingReport(flowArgs);
   assert.equal(redeemedPnl.summary.voucher_gross,3000);
   assert.equal(redeemedPnl.summary.voucher_commission,400);
@@ -143,6 +148,17 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(flow.totals.commission_earned,'400');
   assert.equal((await getAccountingReport(flowArgs)).summary.voucher_commission,400);
   assert.equal((await pool.query('SELECT count(*)::int AS count FROM cashier_settlement_redeemed_sales WHERE organization_id=$1',[org.id])).rows[0].count,2);
+  const partial={...a,kind:'handover',amount:'100',occurredOn,notes:'Partial handover',requestKey:crypto.randomUUID()};
+  await ledger.recordEntry(partial);
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.cash_sales),2000);
+  assert.equal(Number(report.account.recent_cash_sales),0);
+  assert.equal(Number(report.account.carry_cashier_pays),500);
+  assert.equal(Number(report.account.net_due),500);
+  await ledger.recordEntry({...a,kind:'reverse',reversesId:report.entries[0].id,notes:'Reverse partial',requestKey:crypto.randomUUID()});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.recent_cash_sales),2000);
+  assert.equal(Number(report.account.net_due),600);
 });
 test.after(async()=>{await pool.end();});
 
@@ -152,12 +168,15 @@ test('settlement UI renders real amounts, labelled mobile rows and intact submis
   h.registerHelper('formatTzs',v=>Number(v||0).toLocaleString('en-US'));
   h.registerHelper('formatDate',v=>String(v||''));
   const context={person:{id:4,full_name:'Adam <test>'},selectedOrg:{id:3},installed:true,requestKey:'form-key',
-    account:{cash_sales:1000,earned:200,business_share:800,business_rate_percent:80,rate_percent:20,
+    account:{cash_sales:1000,earned:200,business_share:800,recent_cash_sales:1000,recent_earned:200,recent_business_share:800,business_rate_percent:80,rate_percent:20,
       net_cashier_pays:800,net_business_pays:0,commission_due:200,cash_due:1000,notes:'<unsafe>',
       start_day:'2026-12-09',today:'2026-12-09'},
     entries:[{id:8,kind_label:'Cash received',can_reverse:true,requestKey:'reverse-key',amount_tzs:100,notes:'<unsafe>'}]};
   const page=render(context);
   assert.match(page,/Cashier pays business/);
+  assert.match(page,/How the outstanding amount is calculated/);
+  assert.match(page,/Carried forward: business owes cashier/);
+  assert.match(page,/Lifetime voucher sales since tracking started/);
   assert.match(page,/Total redeemed cashier voucher sales/);
   assert.match(page,/Only successfully redeemed/);
   assert.match(page,/Business share · 80%/);

@@ -28,24 +28,56 @@
           </article>
         </div>
         <p class="settlement-help">Net amounts assume both sides agree to offset outstanding balances. Nothing is marked paid until you record it.</p>
+        <div class="settlement-panel">
+          <h4>How the outstanding amount is calculated</h4>
+          <dl class="settlement-ledger-list">
+            <div><dt>Opening cash owed by cashier</dt><dd>{{formatTzs account.opening_cash_tzs}} TZS</dd></div>
+            <div><dt>+ All redeemed voucher sales</dt><dd>{{formatTzs account.cash_sales}} TZS</dd></div>
+            <div><dt>− Cash received from cashier</dt><dd>{{formatTzs account.handover}} TZS</dd></div>
+            <div><dt>− Agreed offsets</dt><dd>{{formatTzs account.offset_tzs}} TZS</dd></div>
+            <div><dt>Gross cash outstanding</dt><dd>{{formatTzs account.cash_due}} TZS</dd></div>
+            <div><dt>Opening amount owed to cashier</dt><dd>{{formatTzs account.opening_commission_tzs}} TZS</dd></div>
+            <div><dt>+ All commission earned</dt><dd>{{formatTzs account.earned}} TZS</dd></div>
+            <div><dt>− Payments to cashier</dt><dd>{{formatTzs account.paid}} TZS</dd></div>
+            <div><dt>− Agreed offsets</dt><dd>{{formatTzs account.offset_tzs}} TZS</dd></div>
+            <div><dt>Commission balance outstanding</dt><dd>{{formatTzs account.commission_due}} TZS</dd></div>
+            <div><dt>Net balance (cash outstanding − commission outstanding)</dt><dd>{{formatTzs account.net_due}} TZS</dd></div>
+          </dl>
+          <p class="settlement-help">Positive net: cashier pays business. Negative net: business pays cashier. A negative gross balance represents an overpayment.</p>
+        </div>
       </section>
       <section class="settlement-section" aria-labelledby="settlement-split">
         <div class="settlement-section-head">
-          <div><h3 id="settlement-split">Automatic voucher sales split</h3><p>Since {{formatDate account.started_at}} · Cashier vouchers only</p></div>
+          <div><h3 id="settlement-split">Automatic voucher sales split</h3><p>Since {{#if account.last_recorded_at}}last recorded transaction: {{formatDate account.last_recorded_at}}{{else}}{{formatDate account.started_at}}{{/if}} · Cashier vouchers only</p></div>
         </div>
         <div class="settlement-panel settlement-split-panel">
           <div class="settlement-total">
-            <span>Total redeemed cashier voucher sales</span><strong>{{formatTzs account.cash_sales}} <small>TZS</small></strong>
+            <span>Total redeemed cashier voucher sales in this period</span><strong>{{formatTzs account.recent_cash_sales}} <small>TZS</small></strong>
           </div>
           <div class="settlement-split-bar" role="img" aria-label="Business share {{account.business_rate_percent}} percent; cashier commission {{account.rate_percent}} percent">
             <span class="settlement-split-business" style="flex-grow:{{account.business_rate_percent}}"></span>
             <span class="settlement-split-cashier" style="flex-grow:{{account.rate_percent}}"></span>
           </div>
           <div class="settlement-grid settlement-grid-two settlement-split-values">
-            <div><span class="settlement-legend settlement-business-legend">Business share · {{account.business_rate_percent}}%</span><strong>{{formatTzs account.business_share}} <small>TZS</small></strong></div>
-            <div><span class="settlement-legend settlement-cashier-legend">Cashier commission earned · {{account.rate_percent}}%</span><strong>{{formatTzs account.earned}} <small>TZS</small></strong></div>
+            <div><span class="settlement-legend settlement-business-legend">Business share · {{account.business_rate_percent}}%</span><strong>{{formatTzs account.recent_business_share}} <small>TZS</small></strong></div>
+            <div><span class="settlement-legend settlement-cashier-legend">Cashier commission earned · {{account.rate_percent}}%</span><strong>{{formatTzs account.recent_earned}} <small>TZS</small></strong></div>
           </div>
-          <p class="settlement-help">Only successfully redeemed, non-voided cashier vouchers count, from the tracking start time. Unused, cancelled and expired vouchers earn nothing. Gateway payments and admin vouchers are excluded. These amounts are not proof of cash handover.</p>
+          <p class="settlement-help">Only successfully redeemed, non-voided cashier vouchers count. This period starts at the recording time of the latest non-reversed payment or offset, not its backdated transaction date. Unused, cancelled and expired vouchers earn nothing. Gateway payments and admin vouchers are excluded. These amounts are not proof of cash handover.</p>
+          <dl class="settlement-ledger-list">
+            <div><dt>Carried forward: cashier owes business</dt><dd>{{formatTzs account.carry_cashier_pays}} TZS</dd></div>
+            <div><dt>Carried forward: business owes cashier</dt><dd>{{formatTzs account.carry_business_pays}} TZS</dd></div>
+            <div><dt>New business share (reduces business debt)</dt><dd>{{formatTzs account.recent_business_share}} TZS</dd></div>
+            <div><dt>Net due now: cashier pays business</dt><dd>{{formatTzs account.net_cashier_pays}} TZS</dd></div>
+            <div><dt>Net due now: business pays cashier</dt><dd>{{formatTzs account.net_business_pays}} TZS</dd></div>
+          </dl>
+          <p class="settlement-help">Prior balances carry forward even after partial payment. No sale is marked settled by this period display.</p>
+          <details class="settlement-explain"><summary>Lifetime voucher sales since tracking started</summary>
+            <dl class="settlement-ledger-list">
+              <div><dt>All redeemed sales</dt><dd>{{formatTzs account.cash_sales}} TZS</dd></div>
+              <div><dt>All business share</dt><dd>{{formatTzs account.business_share}} TZS</dd></div>
+              <div><dt>All earned commission</dt><dd>{{formatTzs account.earned}} TZS</dd></div>
+            </dl>
+          </details>
         </div>
       </section>
 

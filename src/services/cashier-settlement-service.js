@@ -41,6 +41,9 @@ const balances = async (db,org,cid) => (await db.query(`
     trim_scale((10000 - a.commission_bps)::numeric / 100)::text AS business_rate_percent,
     entries.handover, entries.paid, entries.offset_tzs,
     entries.last_handover, entries.last_payment, entries.last_offset,
+    entries.last_recorded_at,
+    recent.cash_sales AS recent_cash_sales, recent.earned AS recent_earned,
+    recent.cash_sales - recent.earned AS recent_business_share,
     a.opening_cash_tzs + sales.cash_sales - entries.handover - entries.offset_tzs AS cash_due,
     a.opening_commission_tzs + sales.earned - entries.paid - entries.offset_tzs AS commission_due,
     a.opening_cash_tzs + sales.cash_sales - entries.handover -
@@ -57,11 +60,19 @@ const balances = async (db,org,cid) => (await db.query(`
            COALESCE(sum(amount_tzs) FILTER (WHERE kind='offset'),0)::bigint AS offset_tzs,
            (max(occurred_on) FILTER (WHERE kind='handover'))::text AS last_handover,
            (max(occurred_on) FILTER (WHERE kind='commission_payment'))::text AS last_payment,
-           (max(occurred_on) FILTER (WHERE kind='offset'))::text AS last_offset
+           (max(occurred_on) FILTER (WHERE kind='offset'))::text AS last_offset,
+           max(created_at) AS last_recorded_at
     FROM cashier_settlement_entries e
     WHERE e.organization_id=a.organization_id AND e.cashier_user_id=a.cashier_user_id
       AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM cashier_settlement_entries r WHERE r.reverses_id=e.id)
   ) entries
+  CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(sale_price_tzs),0)::bigint AS cash_sales,
+           COALESCE(sum(commission_tzs),0)::bigint AS earned
+    FROM cashier_settlement_redeemed_sales
+    WHERE organization_id=a.organization_id AND cashier_user_id=a.cashier_user_id
+      AND (entries.last_recorded_at IS NULL OR redeemed_at > entries.last_recorded_at)
+  ) recent
   WHERE a.organization_id=$1 AND a.cashier_user_id=$2
 `,[org,cid])).rows[0] || null;
 const getLedger = async args => {
@@ -73,6 +84,11 @@ const getLedger = async args => {
   const net=BigInt(account.net_due);
   account.net_cashier_pays=(net>0n?net:0n).toString();
   account.net_business_pays=(net<0n?-net:0n).toString();
+  // Current-period sales are activity, not proof of settlement. Keep all prior
+  // obligations and payments in the carry-forward, including partial payments.
+  const carry=net-BigInt(account.recent_business_share);
+  account.carry_cashier_pays=(carry>0n?carry:0n).toString();
+  account.carry_business_pays=(carry<0n?-carry:0n).toString();
   const page=Math.max(1,Math.min(100000,Math.floor(Number(args.page)||1)));
   const result=await pool.query(`
     SELECT e.*, e.occurred_on::text AS date_label, u.full_name AS actor,
