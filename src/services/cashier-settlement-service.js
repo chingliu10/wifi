@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const {calculateSettlement}=require('./cashier-settlement-allocation');
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const id = v => { const n = Number(v); if (!Number.isSafeInteger(n) || n < 1) throw fail('Invalid ID.'); return n; };
 const amount = (v, min = 0) => {
@@ -25,70 +26,49 @@ const scope = ({user,organizationId,cashierId}) => {
   if (user.role === 'client_owner' && id(user.organization_id)!==org) throw fail('Access denied.',403);
   return [org,id(cashierId),id(user.id)];
 };
-const installed = async () => Boolean((await pool.query("SELECT to_regclass('cashier_settlement_accounts') AS name")).rows[0].name);
+const installed = async () => Boolean((await pool.query("SELECT to_regclass('cashier_settlement_redeemed_sales') AS name")).rows[0].name);
 const cashier = async (db,org,cid) => {
   const r=await db.query("SELECT id,full_name,active FROM platform_users WHERE organization_id=$1 AND id=$2 AND role='cashier'",[org,cid]);
   if (!r.rowCount) throw fail('Cashier not found.',404);
   return r.rows[0];
 };
-const balances = async (db,org,cid) => (await db.query(`
-  SELECT a.*,
-    trim_scale(a.commission_bps::numeric / 100)::text AS rate_percent,
-    (NOW() AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS today,
-    (a.started_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS start_day,
-    sales.cash_sales, sales.earned,
-    sales.cash_sales - sales.earned AS business_share,
-    trim_scale((10000 - a.commission_bps)::numeric / 100)::text AS business_rate_percent,
-    entries.handover, entries.paid, entries.offset_tzs,
-    entries.last_handover, entries.last_payment, entries.last_offset,
-    entries.last_recorded_at,
-    recent.cash_sales AS recent_cash_sales, recent.earned AS recent_earned,
-    recent.cash_sales - recent.earned AS recent_business_share,
-    a.opening_cash_tzs + sales.cash_sales - entries.handover - entries.offset_tzs AS cash_due,
-    a.opening_commission_tzs + sales.earned - entries.paid - entries.offset_tzs AS commission_due,
-    a.opening_cash_tzs + sales.cash_sales - entries.handover -
-      a.opening_commission_tzs - sales.earned + entries.paid AS net_due
-  FROM cashier_settlement_accounts a
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(sum(sale_price_tzs),0)::bigint AS cash_sales,
-           COALESCE(sum(commission_tzs),0)::bigint AS earned
-    FROM cashier_settlement_sales WHERE organization_id=a.organization_id AND cashier_user_id=a.cashier_user_id
-  ) sales
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(sum(amount_tzs) FILTER (WHERE kind='handover'),0)::bigint AS handover,
-           COALESCE(sum(amount_tzs) FILTER (WHERE kind='commission_payment'),0)::bigint AS paid,
-           COALESCE(sum(amount_tzs) FILTER (WHERE kind='offset'),0)::bigint AS offset_tzs,
-           (max(occurred_on) FILTER (WHERE kind='handover'))::text AS last_handover,
-           (max(occurred_on) FILTER (WHERE kind='commission_payment'))::text AS last_payment,
-           (max(occurred_on) FILTER (WHERE kind='offset'))::text AS last_offset,
-           max(created_at) AS last_recorded_at
-    FROM cashier_settlement_entries e
-    WHERE e.organization_id=a.organization_id AND e.cashier_user_id=a.cashier_user_id
-      AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM cashier_settlement_entries r WHERE r.reverses_id=e.id)
-  ) entries
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(sum(sale_price_tzs),0)::bigint AS cash_sales,
-           COALESCE(sum(commission_tzs),0)::bigint AS earned
-    FROM cashier_settlement_redeemed_sales
-    WHERE organization_id=a.organization_id AND cashier_user_id=a.cashier_user_id
-      AND (entries.last_recorded_at IS NULL OR redeemed_at > entries.last_recorded_at)
-  ) recent
-  WHERE a.organization_id=$1 AND a.cashier_user_id=$2
-`,[org,cid])).rows[0] || null;
+const balances = async (db,org,cid) => {
+  const row=(await db.query(`
+    SELECT a.*,
+      trim_scale(a.commission_bps::numeric / 100)::text AS rate_percent,
+      trim_scale((10000-a.commission_bps)::numeric / 100)::text AS business_rate_percent,
+      (NOW() AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS today,
+      (a.started_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date::text AS start_day,
+      sales.items AS allocation_sales, entries.items AS allocation_entries,
+      entries.last_handover, entries.last_payment, entries.last_offset
+    FROM cashier_settlement_accounts a
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(jsonb_agg(jsonb_build_object(
+        'sale_price_tzs',sale_price_tzs::text,'commission_tzs',commission_tzs::text)
+        ORDER BY redeemed_at,sale_id),'[]'::jsonb) AS items
+      FROM cashier_settlement_redeemed_sales
+      WHERE organization_id=a.organization_id AND cashier_user_id=a.cashier_user_id
+    ) sales
+    CROSS JOIN LATERAL (
+      SELECT COALESCE(jsonb_agg(jsonb_build_object('id',id::text,'kind',kind,'amount_tzs',amount_tzs::text)
+        ORDER BY occurred_on,id),'[]'::jsonb) AS items,
+        (max(occurred_on) FILTER (WHERE kind='handover'))::text AS last_handover,
+        (max(occurred_on) FILTER (WHERE kind='commission_payment'))::text AS last_payment,
+        (max(occurred_on) FILTER (WHERE kind='offset'))::text AS last_offset
+      FROM cashier_settlement_entries e
+      WHERE e.organization_id=a.organization_id AND e.cashier_user_id=a.cashier_user_id
+        AND e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM cashier_settlement_entries r WHERE r.reverses_id=e.id)
+    ) entries
+    WHERE a.organization_id=$1 AND a.cashier_user_id=$2
+  `,[org,cid])).rows[0];
+  return row?{...row,...calculateSettlement(row,row.allocation_sales,row.allocation_entries)}:null;
+};
 const getLedger = async args => {
   const [org,cid]=scope(args);
   const person=await cashier(pool,org,cid);
   if (!await installed()) return {person,installed:false};
   const account=await balances(pool,org,cid);
   if (!account) return {person,installed:true,account:null};
-  const net=BigInt(account.net_due);
-  account.net_cashier_pays=(net>0n?net:0n).toString();
-  account.net_business_pays=(net<0n?-net:0n).toString();
-  // Current-period sales are activity, not proof of settlement. Keep all prior
-  // obligations and payments in the carry-forward, including partial payments.
-  const carry=net-BigInt(account.recent_business_share);
-  account.carry_cashier_pays=(carry>0n?carry:0n).toString();
-  account.carry_business_pays=(carry<0n?-carry:0n).toString();
   const page=Math.max(1,Math.min(100000,Math.floor(Number(args.page)||1)));
   const result=await pool.query(`
     SELECT e.*, e.occurred_on::text AS date_label, u.full_name AS actor,
@@ -97,7 +77,9 @@ const getLedger = async args => {
     FROM cashier_settlement_entries e JOIN platform_users u ON u.id=e.created_by_user_id
     WHERE e.organization_id=$1 AND e.cashier_user_id=$2 ORDER BY e.id DESC LIMIT 51 OFFSET $3
   `,[org,cid,(page-1)*50]);
-  return {person,installed:true,account,entries:result.rows.slice(0,50),previousPage:page>1?page-1:null,nextPage:result.rows.length>50?page+1:null};
+  const {allocation_sales,allocation_entries,allocations,...summary}=account;
+  const entries=result.rows.slice(0,50).map(e=>({...e,allocation:allocations[String(e.id)]}));
+  return {person,installed:true,account:summary,entries,previousPage:page>1?page-1:null,nextPage:result.rows.length>50?page+1:null};
 };
 const openAccount = async args => {
   const [org,cid,actor]=scope(args);
@@ -142,7 +124,9 @@ const recordEntry = async args => {
     } else {
       if (kind==='offset' && reverse===null) {
         const a=await balances(db,org,cid);
-        if (BigInt(value)>BigInt(a.cash_due) || BigInt(value)>BigInt(a.commission_due)) throw fail('Offset cannot exceed either outstanding balance.');
+        // An agreed offset can release commission on the gross cash it settles.
+        const projected=calculateSettlement(a,a.allocation_sales,[...a.allocation_entries,{id:'preview',kind:'offset',amount_tzs:value}]);
+        if (BigInt(value)>BigInt(a.cash_due) || BigInt(projected.commission_due)<0n) throw fail('Offset exceeds gross cash due or commission available after allocation.');
       }
       const result=await db.query(`INSERT INTO cashier_settlement_entries
         (organization_id,cashier_user_id,kind,amount_tzs,occurred_on,created_by_user_id,request_key,notes,reverses_id)

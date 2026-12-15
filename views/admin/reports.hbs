@@ -115,18 +115,19 @@
         </div>
         <div class="pnl-section">
           <h4>Cashier-related liabilities / amounts payable</h4>
-          <div><span>Unpaid commission balance</span><strong>{{formatTzs cashFlow.totals.commission_payable}} TZS</strong></div>
+          <div><span>Available cashier payable balance</span><strong>{{formatTzs cashFlow.totals.commission_payable}} TZS</strong></div>
+          <div><span>Accrued commission pending cash collection</span><strong>{{formatTzs cashFlow.totals.commission_pending_collection}} TZS</strong></div>
           <div><span>Excess cash handed over</span><strong>{{formatTzs cashFlow.totals.cash_overpayment}} TZS</strong></div>
         </div>
-        <p class="muted-copy">Gross balances by cashier; no automatic netting between different people. Voids and corrections restate earlier records. This is not a complete balance sheet.</p>
+        <p class="muted-copy">Separate balances by cashier; no automatic netting. Accrued commission pending collection is not yet available for payment. Voids and corrections restate earlier records. This is not a complete balance sheet.</p>
       </article>
     </section>
     <section class="panel table-panel">
       <div class="panel-head"><div><h3>Cashier-by-cashier reconciliation</h3><p>Movements in the selected period; outstanding balances at the end of the period.</p></div></div>
       <div class="table-wrap"><table class="responsive-table">
-        <thead><tr><th>Cashier</th><th>Cash received</th><th>Commission paid</th><th>Retained</th><th>Net cash</th><th>Cash due</th><th>Commission due</th></tr></thead>
+        <thead><tr><th>Cashier</th><th>Cash received</th><th>Commission paid</th><th>Retained</th><th>Net cash</th><th>Cash due</th><th>Available payable</th></tr></thead>
         <tbody>{{#each cashFlow.cashiers}}
-          <tr><td data-label="Cashier"><a class="table-action-link" href="/admin/cashiers/{{cashier_user_id}}/settlement?org={{../selectedOrg.id}}">{{full_name}}</a></td><td data-label="Cash received">{{formatTzs cash_received}} TZS</td><td data-label="Commission paid">{{formatTzs commission_paid}} TZS</td><td data-label="Retained">{{formatTzs commission_retained}} TZS</td><td data-label="Net cash"><strong>{{formatTzs net_cash}} TZS</strong></td><td data-label="Cash due">{{formatTzs cash_due}} TZS</td><td data-label="Commission due">{{formatTzs commission_due}} TZS</td></tr>
+          <tr><td data-label="Cashier"><a class="table-action-link" href="/admin/cashiers/{{cashier_user_id}}/settlement?org={{../selectedOrg.id}}">{{full_name}}</a></td><td data-label="Cash received">{{formatTzs cash_received}} TZS</td><td data-label="Commission paid">{{formatTzs commission_paid}} TZS</td><td data-label="Retained">{{formatTzs commission_retained}} TZS</td><td data-label="Net cash"><strong>{{formatTzs net_cash}} TZS</strong></td><td data-label="Cash due">{{formatTzs cash_due}} TZS</td><td data-label="Available payable">{{formatTzs commission_due}} TZS</td></tr>
         {{else}}<tr><td colspan="7" class="empty">No tracked cashier accounts for this date.</td></tr>{{/each}}</tbody>
       </table></div>
     </section>
