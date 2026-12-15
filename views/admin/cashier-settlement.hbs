@@ -28,8 +28,8 @@
           </article>
         </div>
         <p class="settlement-help">No automatic netting. Only recorded cash movements and explicitly agreed deductions change the balances.</p>
-        <div class="settlement-panel">
-          <h4>How the outstanding amount is calculated</h4>
+        <details class="settlement-panel settlement-explain">
+          <summary>How the outstanding amount is calculated</summary>
           <dl class="settlement-ledger-list">
             <div><dt>Opening cash balance</dt><dd>{{formatTzs account.opening_cash_tzs}} TZS</dd></div>
             <div><dt>Opening cash settled (no split)</dt><dd>{{formatTzs account.opening_cash_settled}} TZS</dd></div>
@@ -45,7 +45,7 @@
             <div><dt>Excess commission paid (credit for business)</dt><dd>{{formatTzs account.commission_credit}} TZS</dd></div>
           </dl>
           <p class="settlement-help">Cash is allocated to opening cash first, then oldest outstanding redeemed vouchers. Existing credits are applied to later balances on the same side.</p>
-        </div>
+        </details>
       </section>
       <section class="settlement-section" aria-labelledby="settlement-split">
         <div class="settlement-section-head">

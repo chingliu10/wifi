@@ -160,6 +160,40 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   report=await ledger.getLedger(a);
   assert.equal(Number(report.account.pending_cash_sales),1000);
   assert.equal(Number(report.account.business_pays),200);
+
+  // Exact owner-reported settlement case, using real redemption and ledger APIs.
+  const exampleCashier=await createCashier({organizationId:org.id,siteId:site.id,fullName:'Collection cycle cashier',username:'cycle-'+crypto.randomUUID(),password:'Test123456!'});
+  const example={...a,cashierId:exampleCashier.id};
+  await ledger.openAccount({...example,rate:'20',openingCash:'2800',openingCommission:'2900',notes:'Opening amounts agreed'});
+  const issueAndRedeem=async price=>{
+    const p=(await pool.query("INSERT INTO packages(site_id,name,price_tzs,duration_seconds,active,sort_order) VALUES($1,$2,$3,3600,true,1) RETURNING id",[site.id,'Cycle '+price,price])).rows[0];
+    const issued=await createCashierVoucherSale({...saleArgs,packageId:p.id,cashierUserId:exampleCashier.id,requestKey:crypto.randomUUID()});
+    await useVoucher(issued);
+  };
+  const record=async(kind,amount)=>ledger.recordEntry({...example,kind,amount:String(amount),occurredOn,notes:'Cycle test '+kind,requestKey:crypto.randomUUID()});
+  await issueAndRedeem(14500);
+  await record('handover',17300);
+  await issueAndRedeem(2000);
+  let exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.cashier_pays,'2000');
+  assert.equal(exampleReport.account.business_pays,'5800');
+  assert.equal(exampleReport.account.pending_business_share,'1600');
+  assert.equal(exampleReport.account.pending_earned,'400');
+  assert.equal(exampleReport.entries[0].allocation.opening,'2800');
+  assert.equal(exampleReport.entries[0].allocation.commission,'2900');
+  await record('commission_payment',2000);
+  exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.business_pays,'3800');
+  assert.equal(exampleReport.account.pending_cash_sales,'2000');
+  await record('handover',500);
+  exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.cashier_pays,'1500');
+  assert.equal(exampleReport.account.business_pays,'3900');
+  assert.equal(exampleReport.account.pending_earned,'300');
+  await record('commission_payment',3900);
+  exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.business_pays,'0');
+  assert.equal(exampleReport.account.cashier_pays,'1500');
 });
 test.after(async()=>{await pool.end();});
 
