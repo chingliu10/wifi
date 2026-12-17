@@ -41,7 +41,8 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   await assert.rejects(()=>ledger.openAccount({...a,rate:'20',openingCash:'',openingCommission:'2800',notes:'Agreed'}),/explicit/);
   await ledger.openAccount({...a,rate:'20',openingCash:'10000',openingCommission:'2800',notes:'Agreed'});
   let report=await ledger.getLedger(a);
-  assert.equal(Number(report.account.net_due),7200);
+  assert.equal(Number(report.account.cashier_pays),10000);
+  assert.equal(Number(report.account.business_pays),2800);
   const occurredOn=report.account.today;
   const sale=await createCashierVoucherSale({...saleArgs,requestKey:crypto.randomUUID()});
   report=await ledger.getLedger(a);
@@ -58,9 +59,8 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
     assert.equal(fractionalReport.account.rate_percent,rate);
     assert.equal(fractionalReport.account.business_rate_percent,share);
   }
-  assert.equal(Number(report.account.net_due),7200);
-  assert.equal(Number(report.account.net_cashier_pays),7200);
-  assert.equal(Number(report.account.net_business_pays),0);
+  assert.equal(Number(report.account.cashier_pays),10000);
+  assert.equal(Number(report.account.business_pays),2800);
   assert.equal(Number(report.account.commission_due),2800);
   const pnl=await getAccountingReport({organizationId:org.id,startDate:occurredOn,endDate:occurredOn});
   assert.equal(pnl.summary.voucher_commission,0);
@@ -72,7 +72,7 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(Number(report.account.cash_sales),0);
   assert.equal(Number(report.account.earned),0);
   assert.equal(Number(report.account.business_share),0);
-  assert.equal(Number(report.account.net_cashier_pays),7200);
+  assert.equal(Number(report.account.cashier_pays),10000);
   assert.equal((await getAccountingReport({organizationId:org.id,startDate:occurredOn,endDate:occurredOn})).summary.voucher_commission,0);
   const entry={...a,kind:'handover',amount:'4000',occurredOn,notes:'Cash received',requestKey:crypto.randomUUID()};
   await ledger.recordEntry(entry); await ledger.recordEntry(entry);
@@ -81,7 +81,7 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   report=await ledger.getLedger(a);
   assert.equal(Number(report.account.cash_due),4000);
   assert.equal(Number(report.account.commission_due),0);
-  assert.equal(Number(report.account.net_due),4000);
+  assert.equal(Number(report.account.cashier_pays),4000);
   const flowArgs={organizationId:org.id,startDate:occurredOn,endDate:occurredOn};
   let flow=await getCashFlowReport(flowArgs);
   assert.equal(flow.totals.cash_received,'4000');
@@ -111,8 +111,9 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(flow.totals.cash_receivable,'8000');
   await ledger.recordEntry({...a,kind:'handover',amount:'9000',occurredOn,notes:'Overpayment',requestKey:crypto.randomUUID()});
   report=await ledger.getLedger(a);
-  assert.equal(Number(report.account.net_cashier_pays),0);
-  assert.equal(Number(report.account.net_business_pays),1000);
+  assert.equal(Number(report.account.cashier_pays),0);
+  assert.equal(Number(report.account.business_pays),0);
+  assert.equal(Number(report.account.cash_credit),1000);
   flow=await getCashFlowReport(flowArgs);
   assert.equal(flow.totals.cash_overpayment,'1000');
   assert.equal(flow.totals.cash_receivable,'0');
@@ -126,15 +127,20 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(Number(report.account.earned),400);
   assert.equal(Number(report.account.business_share),1600);
   assert.equal(Number(report.account.cash_due),1000);
-  assert.equal(Number(report.account.commission_due),400);
-  assert.equal(Number(report.account.net_due),600);
+  assert.equal(Number(report.account.commission_due),200);
+  assert.equal(Number(report.account.cashier_pays),1000);
+  assert.equal(Number(report.account.business_pays),200);
+  assert.equal(Number(report.account.pending_cash_sales),1000);
+  assert.equal(Number(report.account.pending_earned),200);
+  assert.equal(Number(report.account.pending_business_share),800);
   const redeemedPnl=await getAccountingReport(flowArgs);
   assert.equal(redeemedPnl.summary.voucher_gross,3000);
   assert.equal(redeemedPnl.summary.voucher_commission,400);
   flow=await getCashFlowReport(flowArgs);
   assert.equal(flow.totals.commission_earned,'400');
   assert.equal(flow.totals.cash_receivable,'1000');
-  assert.equal(flow.totals.commission_payable,'400');
+  assert.equal(flow.totals.commission_payable,'200');
+  assert.equal(flow.totals.commission_pending_collection,'200');
   assert.equal(flow.totals.cash_received,'9000');
   assert.equal(flow.totals.commission_paid,'800');
   // Date reporting must use redemption, not issuance, including across days.
@@ -143,6 +149,51 @@ test('opening, handover, payout, offset, idempotency, reversal and tenant scope'
   assert.equal(flow.totals.commission_earned,'400');
   assert.equal((await getAccountingReport(flowArgs)).summary.voucher_commission,400);
   assert.equal((await pool.query('SELECT count(*)::int AS count FROM cashier_settlement_redeemed_sales WHERE organization_id=$1',[org.id])).rows[0].count,2);
+  const partial={...a,kind:'handover',amount:'100',occurredOn,notes:'Partial handover',requestKey:crypto.randomUUID()};
+  await ledger.recordEntry(partial);
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.cash_sales),2000);
+  assert.equal(Number(report.account.pending_cash_sales),900);
+  assert.equal(Number(report.account.cashier_pays),900);
+  assert.equal(Number(report.account.business_pays),220);
+  await ledger.recordEntry({...a,kind:'reverse',reversesId:report.entries[0].id,notes:'Reverse partial',requestKey:crypto.randomUUID()});
+  report=await ledger.getLedger(a);
+  assert.equal(Number(report.account.pending_cash_sales),1000);
+  assert.equal(Number(report.account.business_pays),200);
+
+  // Exact owner-reported settlement case, using real redemption and ledger APIs.
+  const exampleCashier=await createCashier({organizationId:org.id,siteId:site.id,fullName:'Collection cycle cashier',username:'cycle-'+crypto.randomUUID(),password:'Test123456!'});
+  const example={...a,cashierId:exampleCashier.id};
+  await ledger.openAccount({...example,rate:'20',openingCash:'2800',openingCommission:'2900',notes:'Opening amounts agreed'});
+  const issueAndRedeem=async price=>{
+    const p=(await pool.query("INSERT INTO packages(site_id,name,price_tzs,duration_seconds,active,sort_order) VALUES($1,$2,$3,3600,true,1) RETURNING id",[site.id,'Cycle '+price,price])).rows[0];
+    const issued=await createCashierVoucherSale({...saleArgs,packageId:p.id,cashierUserId:exampleCashier.id,requestKey:crypto.randomUUID()});
+    await useVoucher(issued);
+  };
+  const record=async(kind,amount)=>ledger.recordEntry({...example,kind,amount:String(amount),occurredOn,notes:'Cycle test '+kind,requestKey:crypto.randomUUID()});
+  await issueAndRedeem(14500);
+  await record('handover',17300);
+  await issueAndRedeem(2000);
+  let exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.cashier_pays,'2000');
+  assert.equal(exampleReport.account.business_pays,'5800');
+  assert.equal(exampleReport.account.pending_business_share,'1600');
+  assert.equal(exampleReport.account.pending_earned,'400');
+  assert.equal(exampleReport.entries[0].allocation.opening,'2800');
+  assert.equal(exampleReport.entries[0].allocation.commission,'2900');
+  await record('commission_payment',2000);
+  exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.business_pays,'3800');
+  assert.equal(exampleReport.account.pending_cash_sales,'2000');
+  await record('handover',500);
+  exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.cashier_pays,'1500');
+  assert.equal(exampleReport.account.business_pays,'3900');
+  assert.equal(exampleReport.account.pending_earned,'300');
+  await record('commission_payment',3900);
+  exampleReport=await ledger.getLedger(example);
+  assert.equal(exampleReport.account.business_pays,'0');
+  assert.equal(exampleReport.account.cashier_pays,'1500');
 });
 test.after(async()=>{await pool.end();});
 
@@ -152,16 +203,19 @@ test('settlement UI renders real amounts, labelled mobile rows and intact submis
   h.registerHelper('formatTzs',v=>Number(v||0).toLocaleString('en-US'));
   h.registerHelper('formatDate',v=>String(v||''));
   const context={person:{id:4,full_name:'Adam <test>'},selectedOrg:{id:3},installed:true,requestKey:'form-key',
-    account:{cash_sales:1000,earned:200,business_share:800,business_rate_percent:80,rate_percent:20,
-      net_cashier_pays:800,net_business_pays:0,commission_due:200,cash_due:1000,notes:'<unsafe>',
+    account:{cash_sales:1000,earned:200,business_share:800,pending_cash_sales:1000,pending_earned:200,pending_business_share:800,business_rate_percent:80,rate_percent:20,
+      cashier_pays:800,business_pays:0,commission_due:200,cash_due:1000,notes:'<unsafe>',
       start_day:'2026-12-09',today:'2026-12-09'},
     entries:[{id:8,kind_label:'Cash received',can_reverse:true,requestKey:'reverse-key',amount_tzs:100,notes:'<unsafe>'}]};
   const page=render(context);
-  assert.match(page,/Cashier pays business/);
+  assert.match(page,/Cashier must pay business/);
+  assert.match(page,/How the outstanding amount is calculated/);
+  assert.match(page,/Opening amount payable to cashier/);
+  assert.match(page,/Lifetime voucher sales since tracking started/);
   assert.match(page,/Total redeemed cashier voucher sales/);
   assert.match(page,/Only successfully redeemed/);
   assert.match(page,/Business share · 80%/);
-  assert.match(page,/Cashier commission earned · 20%/);
+  assert.match(page,/Cashier commission pending collection · 20%/);
   assert.match(page,/800 <small>TZS/);
   assert.match(page,/200 <small>TZS/);
   assert.match(page,/data-label="Transaction"/);

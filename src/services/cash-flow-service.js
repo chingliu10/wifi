@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const {calculateSettlement}=require('./cashier-settlement-allocation');
 
 // Owner-side cash movements, not voucher revenue or a reconciled bank statement.
 // Entries do not store a historical site allocation; this report is organization-wide.
@@ -36,7 +37,8 @@ const getCashFlowReport = async ({organizationId,startDate=null,endDate=null}) =
         COALESCE(sum(e.amount_tzs) FILTER (WHERE e.kind='offset' AND ($2::date IS NULL OR e.occurred_on >= $2)),0)::bigint AS retained_period,
         COALESCE(sum(e.amount_tzs) FILTER (WHERE e.kind='handover'),0)::bigint AS handover_total,
         COALESCE(sum(e.amount_tzs) FILTER (WHERE e.kind='commission_payment'),0)::bigint AS paid_total,
-        COALESCE(sum(e.amount_tzs) FILTER (WHERE e.kind='offset'),0)::bigint AS retained_total
+        COALESCE(sum(e.amount_tzs) FILTER (WHERE e.kind='offset'),0)::bigint AS retained_total,
+        jsonb_agg(jsonb_build_object('id',e.id::text,'kind',e.kind,'amount_tzs',e.amount_tzs::text) ORDER BY e.occurred_on,e.id) AS allocation_entries
       FROM cashier_settlement_entries e
       WHERE e.organization_id=$1 AND ($3::date IS NULL OR e.occurred_on <= $3)
         AND e.reverses_id IS NULL
@@ -45,6 +47,7 @@ const getCashFlowReport = async ({organizationId,startDate=null,endDate=null}) =
     ), sales AS (
       SELECT cashier_user_id,
         sum(sale_price_tzs)::bigint AS gross_total, sum(commission_tzs)::bigint AS earned_total,
+        jsonb_agg(jsonb_build_object('sale_price_tzs',sale_price_tzs::text,'commission_tzs',commission_tzs::text) ORDER BY redeemed_at,sale_id) AS allocation_sales,
         COALESCE(sum(commission_tzs) FILTER (WHERE $2::date IS NULL OR (redeemed_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date >= $2),0)::bigint AS earned_period
       FROM cashier_settlement_redeemed_sales
       WHERE organization_id=$1 AND ($3::date IS NULL OR (redeemed_at AT TIME ZONE 'Africa/Dar_es_Salaam')::date <= $3)
@@ -55,14 +58,19 @@ const getCashFlowReport = async ({organizationId,startDate=null,endDate=null}) =
       COALESCE(m.paid_period,0) AS commission_paid,
       COALESCE(m.retained_period,0) AS commission_retained,
       COALESCE(s.earned_period,0) AS commission_earned,
-      a.opening_cash_tzs+COALESCE(s.gross_total,0)-COALESCE(m.handover_total,0)-COALESCE(m.retained_total,0) AS cash_due,
-      a.opening_commission_tzs+COALESCE(s.earned_total,0)-COALESCE(m.paid_total,0)-COALESCE(m.retained_total,0) AS commission_due
+      a.opening_cash_tzs,a.opening_commission_tzs,
+      COALESCE(s.allocation_sales,'[]'::jsonb) AS allocation_sales,
+      COALESCE(m.allocation_entries,'[]'::jsonb) AS allocation_entries
     FROM accounts a LEFT JOIN movements m USING(cashier_user_id) LEFT JOIN sales s USING(cashier_user_id)
     ORDER BY a.full_name,a.cashier_user_id
   `,params);
-  const totals={cash_received:0n,commission_paid:0n,commission_retained:0n,commission_earned:0n,cash_receivable:0n,commission_payable:0n,cash_overpayment:0n,commission_overpayment:0n};
+  const totals={cash_received:0n,commission_paid:0n,commission_retained:0n,commission_earned:0n,cash_receivable:0n,commission_payable:0n,cash_overpayment:0n,commission_overpayment:0n,commission_pending_collection:0n};
   const positive=v=>v>0n?v:0n;
-  const cashiers=result.rows.map(row=>{
+  const cashiers=result.rows.map(raw=>{
+    const {allocation_sales,allocation_entries,...base}=raw;
+    const {allocations,...state}=calculateSettlement(base,allocation_sales,allocation_entries);
+    const row={...base,cash_due:state.cash_due,commission_due:state.commission_due,pending_earned:state.pending_earned};
+    totals.commission_pending_collection+=BigInt(state.pending_earned);
     for(const key of ['cash_received','commission_paid','commission_retained','commission_earned']) totals[key]+=BigInt(row[key]);
     const cash=BigInt(row.cash_due), commission=BigInt(row.commission_due);
     totals.cash_receivable+=positive(cash);

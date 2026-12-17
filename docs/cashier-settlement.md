@@ -9,7 +9,7 @@
 
 ## Sales split display
 
-The settlement screen shows the automatic business share and cashier commission independently from gross cash custody and the net payment direction. A 1,000 TZS voucher at 20% adds 800 TZS business share and 200 TZS earned commission. The gateway is not a source of cashier commission. No new database migration is required for this display change. Existing accounts and settlement entries remain unchanged. Retention must still be explicitly recorded as an offset; netting is not proof of payment.
+The current split includes remaining uncollected redeemed voucher cash only. Handover and explicitly agreed deductions settle opening cash first (no commission), then oldest redeemed sales first. The allocated sale's commission moves from pending collection to available payable; payout reduces only the latter. The two balances are independent and may both be positive. P&L commission remains accrued at redemption. No new migration is needed beyond 026.
 
 ## Cash flow report
 
@@ -18,3 +18,9 @@ Reports → Cash flow shows organization-wide recorded handovers, separate commi
 ## Redemption correction rollout (026)
 
 Apply only 026 on a database already running 025, then restart the application with the updated code. 026 creates a canonical redeemed-sales view and replaces the existing reporting views in a transaction without changing tables or rows. Dates for commission and cash-flow balances follow first redemption in EAT. A voucher redeemed before opening is excluded from new accrual even if other revenue reports include it; a voucher issued before opening but first redeemed later counts then. Review opening balances if they previously included unused vouchers, and review any actual handovers or payouts made using the old issuance-based figures. Those records remain intact; overpayments remain visible, and erroneous entries can be reversed with an audit note. No automatic corrections to historical cash movements or opening balances. The existing sales/dashboard and payment code is unchanged.
+
+## Settlement reconciliation display
+
+Opening cash and opening payable are fixed, unsplit amounts. The main split shows only unpaid redeemed vouchers. Each collection settles opening cash first, then allocates across redeemed sales FIFO, with cumulative proportional whole-TZS commission rounding per sale. Cash received in excess of all recorded obligations is displayed separately as a credit and is automatically applied to subsequent redeemed sales. Commission payments reduce the available payable balance independently; overpayments become commission credit. Explicit offsets reduce cash obligations and payable, including commission released by the offset. New offsets must not exceed cash outstanding or available payable after release.
+
+Allocation is reconstructed as of the selected date using current valid sales and unreversed entries ordered by effective date and ID; it is not a permanent voucher-level payment link. Backdated entries, voids and reversals may change the reconstructed allocation; no historical rows are modified. Review existing overpayments and old offsets before rollout. Cash flow report distinguishes available payable from accrued commission pending collection; P&L recognition stays at redemption. Deploy only with migration 026 present, after tests on an isolated database.

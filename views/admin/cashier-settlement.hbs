@@ -12,40 +12,65 @@
     {{#if account}}
       <section class="settlement-section" aria-labelledby="settlement-due">
         <div class="settlement-section-head">
-          <div><h3 id="settlement-due">Outstanding settlement</h3><p>Current balances, including opening amounts and all recorded transactions.</p></div>
+          <div><h3 id="settlement-due">Outstanding settlement</h3><p>Separate gross collections and available cashier payments. Both balances can be positive.</p></div>
           <a class="primary-link settlement-jump" href="#settlement-record">+ Record transaction</a>
         </div>
         <div class="settlement-grid settlement-grid-two">
           <article class="settlement-due-card settlement-in">
-            <div class="settlement-kicker"><span class="settlement-arrow" aria-hidden="true">↓</span> Cashier pays business</div>
-            <strong>{{formatTzs account.net_cashier_pays}} <small>TZS</small></strong>
-            <p>Net cash to collect after agreed commission offset.</p>
+            <div class="settlement-kicker"><span class="settlement-arrow" aria-hidden="true">↓</span> Cashier must pay business</div>
+            <strong>{{formatTzs account.cashier_pays}} <small>TZS</small></strong>
+            <p>Gross unpaid collections plus any opening cash balance.</p>
           </article>
           <article class="settlement-due-card settlement-out">
-            <div class="settlement-kicker"><span class="settlement-arrow" aria-hidden="true">↑</span> Business pays cashier</div>
-            <strong>{{formatTzs account.net_business_pays}} <small>TZS</small></strong>
-            <p>Net amount to pay after agreed offset.</p>
+            <div class="settlement-kicker"><span class="settlement-arrow" aria-hidden="true">↑</span> Business must pay cashier</div>
+            <strong>{{formatTzs account.business_pays}} <small>TZS</small></strong>
+            <p>Opening payable plus commission on collected cash, less payments and agreed deductions.</p>
           </article>
         </div>
-        <p class="settlement-help">Net amounts assume both sides agree to offset outstanding balances. Nothing is marked paid until you record it.</p>
+        <p class="settlement-help">No automatic netting. Only recorded cash movements and explicitly agreed deductions change the balances.</p>
+        <details class="settlement-panel settlement-explain">
+          <summary>How the outstanding amount is calculated</summary>
+          <dl class="settlement-ledger-list">
+            <div><dt>Opening cash balance</dt><dd>{{formatTzs account.opening_cash_tzs}} TZS</dd></div>
+            <div><dt>Opening cash settled (no split)</dt><dd>{{formatTzs account.opening_cash_settled}} TZS</dd></div>
+            <div><dt>Opening cash remaining</dt><dd>{{formatTzs account.opening_cash_remaining}} TZS</dd></div>
+            <div><dt>Gross voucher cash allocated to collections</dt><dd>{{formatTzs account.collected_voucher_cash}} TZS</dd></div>
+            <div><dt>Uncollected voucher sales</dt><dd>{{formatTzs account.pending_cash_sales}} TZS</dd></div>
+            <div><dt>Opening amount payable to cashier (no split)</dt><dd>{{formatTzs account.opening_commission_tzs}} TZS</dd></div>
+            <div><dt>+ Commission released from collected sales</dt><dd>{{formatTzs account.commission_released}} TZS</dd></div>
+            <div><dt>− Payments to cashier</dt><dd>{{formatTzs account.paid}} TZS</dd></div>
+            <div><dt>− Agreed deductions</dt><dd>{{formatTzs account.offset_tzs}} TZS</dd></div>
+            <div><dt>Business must pay cashier</dt><dd>{{formatTzs account.business_pays}} TZS</dd></div>
+            <div><dt>Excess cash received (credit for cashier)</dt><dd>{{formatTzs account.cash_credit}} TZS</dd></div>
+            <div><dt>Excess commission paid (credit for business)</dt><dd>{{formatTzs account.commission_credit}} TZS</dd></div>
+          </dl>
+          <p class="settlement-help">Cash is allocated to opening cash first, then oldest outstanding redeemed vouchers. Existing credits are applied to later balances on the same side.</p>
+        </details>
       </section>
       <section class="settlement-section" aria-labelledby="settlement-split">
         <div class="settlement-section-head">
-          <div><h3 id="settlement-split">Automatic voucher sales split</h3><p>Since {{formatDate account.started_at}} · Cashier vouchers only</p></div>
+          <div><h3 id="settlement-split">Automatic voucher sales split</h3><p>Current uncollected voucher sales · Cashier vouchers only</p></div>
         </div>
         <div class="settlement-panel settlement-split-panel">
           <div class="settlement-total">
-            <span>Total redeemed cashier voucher sales</span><strong>{{formatTzs account.cash_sales}} <small>TZS</small></strong>
+            <span>Total redeemed cashier voucher sales remaining uncollected</span><strong>{{formatTzs account.pending_cash_sales}} <small>TZS</small></strong>
           </div>
           <div class="settlement-split-bar" role="img" aria-label="Business share {{account.business_rate_percent}} percent; cashier commission {{account.rate_percent}} percent">
             <span class="settlement-split-business" style="flex-grow:{{account.business_rate_percent}}"></span>
             <span class="settlement-split-cashier" style="flex-grow:{{account.rate_percent}}"></span>
           </div>
           <div class="settlement-grid settlement-grid-two settlement-split-values">
-            <div><span class="settlement-legend settlement-business-legend">Business share · {{account.business_rate_percent}}%</span><strong>{{formatTzs account.business_share}} <small>TZS</small></strong></div>
-            <div><span class="settlement-legend settlement-cashier-legend">Cashier commission earned · {{account.rate_percent}}%</span><strong>{{formatTzs account.earned}} <small>TZS</small></strong></div>
+            <div><span class="settlement-legend settlement-business-legend">Business share · {{account.business_rate_percent}}%</span><strong>{{formatTzs account.pending_business_share}} <small>TZS</small></strong></div>
+            <div><span class="settlement-legend settlement-cashier-legend">Cashier commission pending collection · {{account.rate_percent}}%</span><strong>{{formatTzs account.pending_earned}} <small>TZS</small></strong></div>
           </div>
-          <p class="settlement-help">Only successfully redeemed, non-voided cashier vouchers count, from the tracking start time. Unused, cancelled and expired vouchers earn nothing. Gateway payments and admin vouchers are excluded. These amounts are not proof of cash handover.</p>
+          <p class="settlement-help">Only successfully redeemed, non-voided cashier vouchers count. Unused, cancelled and expired vouchers earn nothing. Gateway payments and admin vouchers are excluded. Partial handovers reduce this split; paying the cashier never resets it. Commission moves to the payable balance as cash is collected or an agreed deduction is recorded.</p>
+          <details class="settlement-explain"><summary>Lifetime voucher sales since tracking started</summary>
+            <dl class="settlement-ledger-list">
+              <div><dt>All redeemed sales</dt><dd>{{formatTzs account.cash_sales}} TZS</dd></div>
+              <div><dt>All business share</dt><dd>{{formatTzs account.business_share}} TZS</dd></div>
+              <div><dt>All earned commission</dt><dd>{{formatTzs account.earned}} TZS</dd></div>
+            </dl>
+          </details>
         </div>
       </section>
 
@@ -58,7 +83,7 @@
             <label class="settlement-wide"><span>Transaction type</span>
               <select name="kind" required>
                 <option value="handover">Receive cash from cashier</option>
-                <option value="commission_payment">Pay commission to cashier</option>
+                <option value="commission_payment">Pay cashier (opening balance or commission)</option>
                 <option value="offset">Cashier keeps commission (offset)</option>
               </select>
             </label>
@@ -74,28 +99,28 @@
           </details>
         </section>
         <section class="settlement-panel settlement-ledger" aria-labelledby="settlement-ledger-title">
-          <div class="settlement-section-head"><div><h3 id="settlement-ledger-title">Cash and commission account</h3><p>Detailed balances before netting</p></div></div>
+          <div class="settlement-section-head"><div><h3 id="settlement-ledger-title">Cash and commission account</h3><p>Detailed independent balances</p></div></div>
           <dl class="settlement-ledger-list">
             <div><dt>Gross cash accountability</dt><dd>{{formatTzs account.cash_due}} TZS</dd></div>
-            <div><dt>Unpaid commission balance</dt><dd>{{formatTzs account.commission_due}} TZS</dd></div>
+            <div><dt>Available payable balance (signed)</dt><dd>{{formatTzs account.commission_due}} TZS</dd></div>
             <div><dt>Cash received from cashier<small>Last: {{#if account.last_handover}}{{account.last_handover}}{{else}}Not recorded{{/if}}</small></dt><dd>{{formatTzs account.handover}} TZS</dd></div>
             <div><dt>Commission paid separately<small>Last: {{#if account.last_payment}}{{account.last_payment}}{{else}}Not recorded{{/if}}</small></dt><dd>{{formatTzs account.paid}} TZS</dd></div>
             <div><dt>Commission retained (offset)<small>Last: {{#if account.last_offset}}{{account.last_offset}}{{else}}Not recorded{{/if}}</small></dt><dd>{{formatTzs account.offset_tzs}} TZS</dd></div>
           </dl>
-          <p class="settlement-help">Negative individual balances indicate overpayment. Net balances above include both sides of the account.</p>
+          <p class="settlement-help">Negative individual balances indicate a credit. Pending commission is separate from available payable commission.</p>
           <details class="settlement-explain">
             <summary>Opening balances and reconciliation</summary>
             <dl class="settlement-ledger-list">
               <div><dt>Tracking started</dt><dd>{{formatDate account.started_at}}</dd></div>
-              <div><dt>Opening cash due</dt><dd>{{formatTzs account.opening_cash_tzs}} TZS</dd></div>
-              <div><dt>Opening commission due</dt><dd>{{formatTzs account.opening_commission_tzs}} TZS</dd></div>
+              <div><dt>Opening cash balance</dt><dd>{{formatTzs account.opening_cash_tzs}} TZS</dd></div>
+              <div><dt>Opening payable balance</dt><dd>{{formatTzs account.opening_commission_tzs}} TZS</dd></div>
             </dl>
             <p class="settlement-note">{{account.notes}}</p>
           </details>
         </section>
       </div>
       <section class="settlement-panel settlement-history" aria-labelledby="settlement-history-title">
-        <div class="settlement-section-head"><div><h3 id="settlement-history-title">Transaction history</h3><p>Payments, commission retention and corrections.</p></div></div>
+        <div class="settlement-section-head"><div><h3 id="settlement-history-title">Transaction history</h3><p>Payments, commission retention and corrections. Allocation details are reconstructed from currently valid transactions and redeemed vouchers; reversals and voids may reallocate earlier amounts.</p></div></div>
         <div class="table-wrap">
           <table class="responsive-table settlement-table">
             <thead><tr><th>Date</th><th>Transaction</th><th>Amount (TZS)</th><th>Recorded by / at</th><th>Note</th><th>Action</th></tr></thead>
@@ -106,7 +131,10 @@
                 <td data-label="Transaction"><div><strong>{{#if reverses_id}}Reversal{{else}}{{kind_label}}{{/if}}</strong>{{#if reverses_id}}<small>{{kind_label}} · #{{reverses_id}}</small>{{/if}}{{#if reversed}}<span class="settlement-reversed">Reversed</span>{{/if}}</div></td>
                 <td data-label="Amount"><strong class="settlement-number">{{formatTzs amount_tzs}}</strong></td>
                 <td data-label="Recorded by"><div>{{actor}}<small>{{formatDate created_at}}</small></div></td>
-                <td data-label="Note" class="settlement-note">{{notes}}</td>
+                <td data-label="Note" class="settlement-note">{{notes}}
+                  {{#if allocation.is_collection}}<small>Opening cash: {{formatTzs allocation.opening}} TZS · Voucher cash: {{formatTzs allocation.voucher_cash}} TZS · Business share: {{formatTzs allocation.business_share}} TZS · Commission released: {{formatTzs allocation.commission}} TZS · Excess credit: {{formatTzs allocation.credit}} TZS</small>{{/if}}
+                  {{#if allocation.payment}}<small>Payable balance deduction: {{formatTzs allocation.payment}} TZS</small>{{/if}}
+                </td>
                 <td data-label="Action">
                   {{#if can_reverse}}
                     <details class="settlement-correction">
@@ -137,8 +165,8 @@
         <div class="settlement-warning"><strong>Confirm the balances together before continuing.</strong><p>Pause cashier issuance and avoid voucher redemptions during reconciliation. Include only recognized sales before tracking starts in the opening balances; unused vouchers will count when redeemed later. Historical cash handovers cannot be inferred from voucher records. Enter zero only if agreed. Opening balances and commission rate are fixed for this tracking account.</p></div>
         <form method="POST" action="/admin/cashiers/{{person.id}}/settlement" class="admin-form settlement-form">
           <input type="hidden" name="organizationId" value="{{selectedOrg.id}}"><input type="hidden" name="kind" value="open">
-          <label><span>Cashier owes business (TZS)</span><input name="openingCash" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Gross outstanding cash, before commission offset.</small></label>
-          <label><span>Business owes cashier (TZS)</span><input name="openingCommission" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Unpaid commission from earlier sales.</small></label>
+          <label><span>Cashier must pay business (TZS)</span><input name="openingCash" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Gross outstanding cash, before commission offset.</small></label>
+          <label><span>Business must pay cashier (TZS)</span><input name="openingCommission" type="number" inputmode="numeric" min="0" max="1000000000000" step="1" required><small>Unpaid commission from earlier sales.</small></label>
           <label><span>Commission (%)</span><input name="rate" type="number" min="0" max="100" step="0.01" placeholder="e.g. 20" required><small>Applies to this cashier's future voucher sales.</small></label>
           <label class="settlement-wide"><span>Agreed reconciliation note</span><textarea name="notes" rows="3" maxlength="500" placeholder="Record the agreement and any relevant references." required></textarea></label>
           <button class="primary-action-button settlement-wide" type="submit">Confirm opening balances</button>
