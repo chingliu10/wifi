@@ -1,0 +1,19 @@
+.analytics-panel { margin-block: 18px; }
+.analytics-controls { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin: 0 0 15px; }
+.analytics-controls > label { display:grid; gap:6px; min-width:180px; }
+.analytics-controls select { padding:9px 12px; border:1px solid #d5dbe2; border-radius:7px; background:#fff; color:#172334; }
+.analytics-selection-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.analytics-sources { display:flex; flex-wrap:wrap; gap:8px; max-height:220px; overflow:auto; padding:2px; }
+.analytics-sources label { display:flex; align-items:center; gap:7px; padding:7px 10px; border:1px solid #dce1e7; border-radius:8px; cursor:pointer; }
+.analytics-sources input { accent-color:#0e817a; }
+.analytics-swatch { display:inline-block; width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+.analytics-selected { margin:16px 0 0; font-weight:650; }
+.analytics-chart-scroll { overflow-x:auto; margin-top:12px; }
+#analytics-chart { display:block; width:100%; min-width:570px; height:auto; }
+.analytics-axis-label { fill:currentColor; font-size:12px; opacity:.75; }
+.analytics-gridline { stroke:currentColor; opacity:.14; stroke-dasharray:4 4; }
+.analytics-hit { fill:transparent; cursor:crosshair; outline:none; }
+.analytics-hit:hover, .analytics-hit:focus-visible { fill:currentColor; fill-opacity:.055; stroke:currentColor; stroke-opacity:.4; stroke-dasharray:3 4; }
+.analytics-tooltip { min-height:2.5em; font-size:.9rem; margin:8px 0; overflow-wrap:anywhere; }
+#analytics-filter [hidden], #analytics-empty[hidden] { display:none !important; }
+#analytics-filter input[type=number] { max-width:130px; }

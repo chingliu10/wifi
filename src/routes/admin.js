@@ -70,6 +70,7 @@ const {
 } = require('../services/accounting-service');
 
 const { getCashFlowReport } = require('../services/cash-flow-service');
+const { resolveAnalyticsRange, getSalesAnalytics } = require('../services/sales-analytics-service');
 
 const router = express.Router();
 
@@ -3731,6 +3732,54 @@ router.post('/packages/:id/delete', async (req, res) => {
   } catch (error) {
     console.error('ADMIN PACKAGE DELETE ERROR:', error);
     res.status(500).send('Unable to delete package.');
+  }
+});
+
+router.get('/sales-analytics', requireOwnerOrSuperAdmin, async (req, res) => {
+  try {
+    const { organizations, selectedOrg } = await getSelectedOrganization(req);
+    const base = { titleKey: 'analytics.title', organizations, selectedOrg };
+    if (!selectedOrg) return renderAdmin(req, res, 'admin/sales-analytics', base);
+    let range;
+    let rangeError = false;
+    try {
+      range = resolveAnalyticsRange(req.query);
+    } catch (error) {
+      if (error.statusCode !== 400) throw error;
+      rangeError = true;
+      range = resolveAnalyticsRange();
+    }
+    const analytics = await getSalesAnalytics({ user: req.authUser, organizationId: selectedOrg.id, range });
+    const names = {
+      gateway: req.t('sales.source.gateway'),
+      admin: req.t('analytics.adminVouchers'),
+      cashiers: req.t('analytics.allCashiers'),
+      total: req.t('sales.totalSales')
+    };
+    analytics.sources = analytics.sources.map(source => ({
+      ...source,
+      name: names[source.kind] || source.name || req.t('role.cashier') + ' #' + source.id.split(':')[1],
+      isCashier: source.kind === 'cashier',
+      hasCommission: source.kind === 'cashier' && source.trackedCount > 0
+    }));
+    const chartData = JSON.stringify({
+      buckets: analytics.buckets, sources: analytics.sources, grain: range.grain, names,
+      labels: {
+        empty: req.t('analytics.noSelection'), selected: req.t('analytics.selectedSales'),
+        noSales: req.t('analytics.noSales'), period: req.t('reports.period')
+      },
+      locale: req.language === 'sw' ? 'sw-TZ' : 'en-GB'
+    });
+    return renderAdmin(req, res.status(rangeError ? 400 : 200), 'admin/sales-analytics', {
+      ...base, analytics, range, rangeError, chartData,
+      periodOptions: ['last12', 'year', 'last90', 'last30', 'custom'].map(value => ({
+        value, label: req.t('analytics.period.' + value), selected: range.period === value
+      })),
+      grainLabel: req.t('analytics.grain.' + range.grain)
+    });
+  } catch (error) {
+    console.error('SALES ANALYTICS ERROR:', error);
+    return res.status(error.statusCode || 500).send('Unable to load sales analytics.');
   }
 });
 
