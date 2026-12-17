@@ -69,6 +69,9 @@ const {
   getAccountingReport
 } = require('../services/accounting-service');
 
+const { getCashFlowReport } = require('../services/cash-flow-service');
+const { resolveAnalyticsRange, getSalesAnalytics } = require('../services/sales-analytics-service');
+
 const router = express.Router();
 
 const ADMIN_PAGE_SIZE = 25;
@@ -2128,6 +2131,41 @@ router.get('/cashiers', requireOwnerOrSuperAdmin, async (req, res) => {
   }
 });
 
+
+const cashierSettlement = require('../services/cashier-settlement-service');
+
+router.get('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res) => {
+  try {
+    const {organizations,selectedOrg}=await getSelectedOrganization(req);
+    if (!selectedOrg) return res.status(404).send('Business not found.');
+    const ledger=await cashierSettlement.getLedger({user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,page:req.query.page});
+    return renderAdmin(req,res,'admin/cashier-settlement',{title:'Cashier settlement',organizations,selectedOrg,
+      ...ledger, requestKey:crypto.randomUUID(),
+      entries:ledger.entries?.map(e=>({...e,kind_label:({handover:'Cash received',commission_payment:'Commission paid',offset:'Commission retained'})[e.kind] || e.kind,requestKey:crypto.randomUUID()})),
+      saved:req.query.saved==='1'});
+  } catch(error) {
+    console.error('CASHIER SETTLEMENT:',error.code || error.statusCode || 'unknown');
+    return res.status(error.statusCode || 500).send(error.statusCode ? error.message : 'Unable to load settlement.');
+  }
+});
+
+router.post('/cashiers/:id/settlement', requireOwnerOrSuperAdmin, async (req,res) => {
+  try {
+    const {selectedOrg}=await getSelectedOrganization(req);
+    if (!selectedOrg) return res.status(404).send('Business not found.');
+    const args={user:req.authUser,organizationId:selectedOrg.id,cashierId:req.params.id,
+      rate:req.body.rate,openingCash:req.body.openingCash,openingCommission:req.body.openingCommission,
+      notes:req.body.notes,kind:req.body.kind,amount:req.body.amount,occurredOn:req.body.occurredOn,
+      requestKey:req.body.requestKey,reversesId:req.body.reversesId};
+    if (req.body.kind==='open') await cashierSettlement.openAccount(args);
+    else await cashierSettlement.recordEntry(args);
+    return res.redirect(303,'/admin/cashiers/'+Number(req.params.id)+'/settlement?org='+selectedOrg.id+'&saved=1');
+  } catch(error) {
+    console.error('CASHIER SETTLEMENT WRITE:',error.code || error.statusCode || 'unknown');
+    return res.status(error.statusCode || 500).send(error.statusCode ? error.message : 'Unable to save settlement.');
+  }
+});
+
 router.post('/cashiers', requireOwnerOrSuperAdmin, async (req, res) => {
   try {
     const { selectedOrg } = await getSelectedOrganization(req);
@@ -3697,6 +3735,54 @@ router.post('/packages/:id/delete', async (req, res) => {
   }
 });
 
+router.get('/sales-analytics', requireOwnerOrSuperAdmin, async (req, res) => {
+  try {
+    const { organizations, selectedOrg } = await getSelectedOrganization(req);
+    const base = { titleKey: 'analytics.title', organizations, selectedOrg };
+    if (!selectedOrg) return renderAdmin(req, res, 'admin/sales-analytics', base);
+    let range;
+    let rangeError = false;
+    try {
+      range = resolveAnalyticsRange(req.query);
+    } catch (error) {
+      if (error.statusCode !== 400) throw error;
+      rangeError = true;
+      range = resolveAnalyticsRange();
+    }
+    const analytics = await getSalesAnalytics({ user: req.authUser, organizationId: selectedOrg.id, range });
+    const names = {
+      gateway: req.t('sales.source.gateway'),
+      admin: req.t('analytics.adminVouchers'),
+      cashiers: req.t('analytics.allCashiers'),
+      total: req.t('sales.totalSales')
+    };
+    analytics.sources = analytics.sources.map(source => ({
+      ...source,
+      name: names[source.kind] || source.name || req.t('role.cashier') + ' #' + source.id.split(':')[1],
+      isCashier: source.kind === 'cashier',
+      hasCommission: source.kind === 'cashier' && source.trackedCount > 0
+    }));
+    const chartData = JSON.stringify({
+      buckets: analytics.buckets, sources: analytics.sources, grain: range.grain, names,
+      labels: {
+        empty: req.t('analytics.noSelection'), selected: req.t('analytics.selectedSales'),
+        noSales: req.t('analytics.noSales'), period: req.t('reports.period')
+      },
+      locale: req.language === 'sw' ? 'sw-TZ' : 'en-GB'
+    });
+    return renderAdmin(req, res.status(rangeError ? 400 : 200), 'admin/sales-analytics', {
+      ...base, analytics, range, rangeError, chartData,
+      periodOptions: ['last12', 'year', 'last90', 'last30', 'custom'].map(value => ({
+        value, label: req.t('analytics.period.' + value), selected: range.period === value
+      })),
+      grainLabel: req.t('analytics.grain.' + range.grain)
+    });
+  } catch (error) {
+    console.error('SALES ANALYTICS ERROR:', error);
+    return res.status(error.statusCode || 500).send('Unable to load sales analytics.');
+  }
+});
+
 router.get('/reports', requireOwnerOrSuperAdmin, async (req, res) => {
   try {
     const { organizations, selectedOrg } = await getSelectedOrganization(req);
@@ -3720,9 +3806,17 @@ router.get('/reports', requireOwnerOrSuperAdmin, async (req, res) => {
       to: req.query.to
     });
     const requestedTab = String(req.query.tab || 'profit').toLowerCase();
-    const activeTab = ['profit', 'revenue', 'expenses', 'assets'].includes(requestedTab)
+    const activeTab = ['profit', 'revenue', 'expenses', 'assets', 'cashflow'].includes(requestedTab)
       ? requestedTab
       : 'profit';
+
+    if (activeTab === 'cashflow') {
+      const cashFlow = await getCashFlowReport({organizationId:selectedOrg.id,startDate:range.startDate,endDate:range.endDate});
+      return renderAdmin(req,res,'admin/reports',{
+        titleKey:'reports.title',organizations,selectedOrg,activeTab,tabCashflow:true,cashFlow,
+        filters:{siteId:null,range:buildAccountingRangeView(range)}
+      });
+    }
 
     const report = await getAccountingReport({
       organizationId: selectedOrg.id,

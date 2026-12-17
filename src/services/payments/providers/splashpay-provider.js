@@ -122,7 +122,7 @@ const initiatePayment = async ({
   };
 };
 
-const checkPaymentStatus = async ({ reference }) => {
+const checkPaymentStatus = async ({ reference, signal }) => {
   const apiKey = requiredEnv('SPLASHPAY_API_KEY');
   const apiSecret = requiredEnv('SPLASHPAY_API_SECRET');
 
@@ -137,6 +137,7 @@ const checkPaymentStatus = async ({ reference }) => {
       'Content-Type': 'application/json',
       Accept: 'application/json'
     },
+    signal,
     body: JSON.stringify({ reference })
   });
 
