@@ -17,3 +17,5 @@
 .analytics-tooltip { min-height:2.5em; font-size:.9rem; margin:8px 0; overflow-wrap:anywhere; }
 #analytics-filter [hidden], #analytics-empty[hidden] { display:none !important; }
 #analytics-filter input[type=number] { max-width:130px; }
+.analytics-breakdown .table-wrap { overflow-x:auto; }
+.analytics-breakdown table { min-width:620px; }

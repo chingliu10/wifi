@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="/css/sales-analytics.css">
 <section class="accounting-head">
   <div><h2>{{t 'analytics.title'}}</h2><p>{{t 'analytics.subtitle'}}</p></div>
-  <a class="secondary-action-button" href="/admin/reports?org={{selectedOrg.id}}">{{t 'reports.title'}}</a>
+  <a class="secondary-button" href="/admin/reports?org={{selectedOrg.id}}">{{t 'reports.title'}}</a>
 </section>
 {{#if rangeError}}<div class="notice" role="alert">{{t 'analytics.rangeError'}}</div>{{/if}}
 <form method="GET" action="/admin/sales-analytics" class="accounting-filter-bar" id="analytics-filter">
@@ -32,8 +32,8 @@
       <option value="total">{{t 'analytics.group.total'}}</option>
     </select></label>
     <div class="analytics-selection-actions">
-      <button type="button" id="analytics-select-all" class="secondary-action-button">{{t 'analytics.selectAll'}}</button>
-      <button type="button" id="analytics-clear" class="secondary-action-button">{{t 'analytics.clear'}}</button>
+      <button type="button" id="analytics-select-all" class="secondary-button">{{t 'analytics.selectAll'}}</button>
+      <button type="button" id="analytics-clear" class="secondary-button">{{t 'analytics.clear'}}</button>
     </div>
   </div>
   <div id="analytics-sources" class="analytics-sources"></div>
@@ -44,7 +44,7 @@
   <noscript><p>{{t 'analytics.breakdown'}} ↓</p></noscript>
 </section>
 
-<section class="panel">
+<section class="panel analytics-breakdown">
   <div class="panel-head"><div><h3>{{t 'analytics.breakdown'}}</h3><p>{{t 'analytics.commissionHint'}}</p></div></div>
   <div class="table-wrap"><table>
     <thead><tr><th>{{t 'sales.source'}}</th><th>{{t 'analytics.count'}}</th><th>{{t 'sales.totalSales'}} (TZS)</th><th>{{t 'analytics.share'}}</th><th>{{t 'analytics.commission'}} (TZS)</th><th>{{t 'analytics.coverage'}}</th></tr></thead>
