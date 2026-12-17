@@ -117,6 +117,10 @@
             </span>
             <span>{{t 'nav.reports'}}</span>
           </a>
+          <a data-nav-path="/admin/sales-analytics" href="/admin/sales-analytics{{#if selectedOrg}}?org={{selectedOrg.id}}{{/if}}">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 18h18M3 18V5M5 14c3 0 3-7 6-7s3 5 5 5 3-5 5-5"></path></svg></span>
+            <span>{{t 'analytics.title'}}</span>
+          </a>
           <a data-nav-path="/admin/expenses" href="/admin/expenses{{#if selectedOrg}}?org={{selectedOrg.id}}{{/if}}">
             <span class="nav-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"></path><path d="M8 8h8"></path><path d="M8 12h8"></path><path d="M8 16h5"></path></svg>

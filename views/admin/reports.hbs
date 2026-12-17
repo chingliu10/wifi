@@ -74,6 +74,7 @@
     {{t 'reports.tab.assets'}}
   </a>
   <a class="{{#if tabCashflow}}active{{/if}}" href="/admin/reports?org={{selectedOrg.id}}&amp;tab=cashflow&amp;range={{filters.range.range}}{{#if filters.range.isCustom}}&amp;from={{filters.range.startDate}}&amp;to={{filters.range.endDate}}{{/if}}">Cash flow</a>
+  <a href="/admin/sales-analytics?org={{selectedOrg.id}}">{{t 'analytics.title'}}</a>
 </nav>
 
 {{#if tabCashflow}}

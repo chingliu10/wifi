@@ -15,6 +15,7 @@ const pool = require('../src/config/database');
 const { getSalesScope, hasSalesPermission, listSales, listVoucherIssuers, listCashierVouchers,
   getCashierActivity } = require('../src/services/sales-service');
 const { getAccountingReport } = require('../src/services/accounting-service');
+const { getSalesAnalytics, resolveAnalyticsRange } = require('../src/services/sales-analytics-service');
 const { translate } = require('../src/i18n/admin');
 
 test('sales permissions derive cashier and tenant scope from the authenticated account', async () => {
@@ -224,6 +225,32 @@ test('sales reports isolate accounts and use first-redemption dates without chan
     assert.equal(Number((await pool.query('SELECT COUNT(*) AS total FROM wallet_entries WHERE organization_id = $1', [a.org.id])).rows[0].total), 0);
   });
 
+  await t.test('analytics compares individual cashiers and gateway, matches sales, and tracks commission only after opening', async () => {
+    const range = resolveAnalyticsRange({ period: 'custom', from: period.startDate, to: period.endDate }, '2026-11-10');
+    // Explicit test-only opening; no change to the production settlement schema.
+    await pool.query(`INSERT INTO cashier_settlement_accounts (organization_id,cashier_user_id,
+      started_at,commission_bps,opening_cash_tzs,opening_commission_tzs,notes,created_by_user_id)
+      VALUES ($1,$2,'2026-11-08T00:00:00+03:00',2000,0,0,'Analytics test opening',$3)`,
+    [a.org.id, ca.id, a.owner.id]);
+    const report = await getSalesAnalytics({ user: a.owner, organizationId: b.org.id, range });
+    assert.deepEqual(report.totals, { total: 4000, gateway: 2000, vouchers: 2000, count: 4 });
+    const mine = report.sources.find(source => source.id === 'cashier:' + ca.id);
+    const other = report.sources.find(source => source.id === 'cashier:' + cb.id);
+    assert.deepEqual(mine.values, [1000]);
+    assert.equal(mine.commission, 200);
+    assert.equal(mine.trackedCount, 1);
+    assert.equal(other.amount, 1000);
+    assert.equal(other.trackedCount, 0);
+    assert.ok(!report.sources.some(source => source.id === 'cashier:' + cc.id));
+    await assert.rejects(getSalesAnalytics({ user: ca, organizationId: a.org.id, range }), error => error.statusCode === 403);
+    const longer = resolveAnalyticsRange({ period: 'year', year: 2026 }, '2026-11-10');
+    const annual = await getSalesAnalytics({ user: a.owner, range: longer });
+    assert.equal(annual.buckets.length, 11);
+    assert.equal(annual.totals.total, 6000);
+    assert.equal(annual.sources.find(source => source.id === 'cashier:' + ca.id).values[10], 3000);
+    assert.equal(annual.sources.find(source => source.id === 'cashier:' + ca.id).values[0], 0);
+  });
+
   await t.test('used admin vouchers join sales at saved prices, including past and unattributed batches', async () => {
     const business = await tenant('admin-sales');
     const foreign = await tenant('admin-foreign');
@@ -286,6 +313,11 @@ test('sales reports isolate accounts and use first-redemption dates without chan
     assert.ok(adminSales.some(sale => sale.issued_by_user_id === null));
     assert.equal((await pool.query('SELECT COUNT(*) AS total FROM voucher_sales WHERE organization_id = $1',
       [business.org.id])).rows[0].total, '1');
+    const analytics = await getSalesAnalytics({ user: business.owner, organizationId: foreign.org.id,
+      range: resolveAnalyticsRange({period: 'custom', from: dates.startDate, to: dates.endDate}) });
+    assert.equal(analytics.totals.total, 6000);
+    assert.equal(analytics.sources.find(source => source.id === 'admin').amount, 4000);
+    assert.equal(analytics.sources.find(source => source.id === 'cashier:' + user.id).amount, 1000);
     adminScenario = { business, foreign, user, admin, dates, cashierVoucher, report };
   });
 
@@ -364,7 +396,7 @@ test('sales reports isolate accounts and use first-redemption dates without chan
     app.use((req, res, next) => {
       res.render = (view, data) => res.json({ view, sales: data.sales, vouchers: data.vouchers,
         total: data.report?.total, ownOnly: data.ownOnly, report: data.report, activity: data.activity,
-        issuers: data.issuers, filters: data.filters });
+        issuers: data.issuers, filters: data.filters, analytics: data.analytics });
       next();
     });
     app.use('/admin', require('../src/routes/admin'));
@@ -413,6 +445,17 @@ test('sales reports isolate accounts and use first-redemption dates without chan
     assert.equal(ownBody.total, 1);
     assert.equal(Number(ownBody.report.total_sales_tzs), 1000);
     assert.equal(Number(ownBody.report.gateway_sales_tzs), 0);
+
+    const analyticsQuery = '?period=custom&from=' + dates.startDate + '&to=' + dates.endDate + '&org=' + b.org.id;
+    const analyticsResponse = await fetch(origin + '/admin/sales-analytics' + analyticsQuery, { headers: ownerHeaders });
+    assert.equal(analyticsResponse.status, 200);
+    const analyticsBody = await analyticsResponse.json();
+    assert.equal(analyticsBody.view, 'admin/sales-analytics');
+    assert.equal(analyticsBody.analytics.totals.total, 6000);
+    assert.equal(analyticsBody.analytics.sources.find(source => source.id === 'admin').amount, 4000);
+    const cashierBlocked = await fetch(origin + '/admin/sales-analytics' + analyticsQuery, { headers: ownHeaders, redirect: 'manual' });
+    assert.equal(cashierBlocked.status, 302);
+    assert.equal(cashierBlocked.headers.get('location'), '/admin/cashier');
 
     const dashboardResponse = await fetch(origin + '/admin/dashboard/data', { headers: ownerHeaders });
     assert.equal(dashboardResponse.status, 200);

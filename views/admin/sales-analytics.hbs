@@ -1,0 +1,62 @@
+{{#if selectedOrg}}
+<link rel="stylesheet" href="/css/sales-analytics.css">
+<section class="accounting-head">
+  <div><h2>{{t 'analytics.title'}}</h2><p>{{t 'analytics.subtitle'}}</p></div>
+  <a class="secondary-button" href="/admin/reports?org={{selectedOrg.id}}">{{t 'reports.title'}}</a>
+</section>
+{{#if rangeError}}<div class="notice" role="alert">{{t 'analytics.rangeError'}}</div>{{/if}}
+<form method="GET" action="/admin/sales-analytics" class="accounting-filter-bar" id="analytics-filter">
+  <input type="hidden" name="org" value="{{selectedOrg.id}}">
+  <label><span>{{t 'reports.period'}}</span><select name="period" id="analytics-period">
+    {{#each periodOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}
+  </select></label>
+  <label data-period-field="year"><span>{{t 'analytics.year'}}</span><input type="number" name="year" value="{{range.year}}" min="2000" max="{{range.currentYear}}"></label>
+  <label data-period-field="custom"><span>{{t 'common.from'}}</span><input type="date" name="from" value="{{range.startDate}}" min="2000-01-01" max="{{range.today}}"></label>
+  <label data-period-field="custom"><span>{{t 'common.to'}}</span><input type="date" name="to" value="{{range.endDate}}" min="2000-01-01" max="{{range.today}}"></label>
+  <button type="submit" class="primary-action-button">{{t 'common.filter'}}</button>
+</form>
+<p class="accounting-period-label"><strong>{{range.startDate}} → {{range.endDate}}</strong> · {{grainLabel}} · EAT</p>
+<section class="accounting-kpi-grid">
+  <article><span>{{t 'sales.totalSales'}}</span><strong>{{formatTzs analytics.totals.total}} TZS</strong></article>
+  <article><span>{{t 'sales.source.gateway'}}</span><strong>{{formatTzs analytics.totals.gateway}} TZS</strong></article>
+  <article><span>{{t 'sales.usedSales'}}</span><strong>{{formatTzs analytics.totals.vouchers}} TZS</strong></article>
+  <article><span>{{t 'analytics.count'}}</span><strong>{{analytics.totals.count}}</strong></article>
+</section>
+
+<section class="panel analytics-panel" id="sales-analytics" data-chart="{{chartData}}">
+  <div class="panel-head"><div><h3>{{t 'analytics.trend'}}</h3><p>{{t 'analytics.chartHelp'}}</p></div></div>
+  <div class="analytics-controls">
+    <label><span>{{t 'analytics.group'}}</span><select id="analytics-group">
+      <option value="individual">{{t 'analytics.group.individual'}}</option>
+      <option value="channels">{{t 'analytics.group.channels'}}</option>
+      <option value="total">{{t 'analytics.group.total'}}</option>
+    </select></label>
+    <div class="analytics-selection-actions">
+      <button type="button" id="analytics-select-all" class="secondary-button">{{t 'analytics.selectAll'}}</button>
+      <button type="button" id="analytics-clear" class="secondary-button">{{t 'analytics.clear'}}</button>
+    </div>
+  </div>
+  <div id="analytics-sources" class="analytics-sources"></div>
+  <p class="analytics-selected" id="analytics-selected" aria-live="polite"></p>
+  <div class="analytics-chart-scroll"><svg id="analytics-chart" role="group" aria-label="{{t 'analytics.trend'}}" viewBox="0 0 900 350"></svg></div>
+  <p id="analytics-tooltip" role="status" class="analytics-tooltip"></p>
+  <p id="analytics-empty" class="muted-copy" hidden></p>
+  <noscript><p>{{t 'analytics.breakdown'}} ↓</p></noscript>
+</section>
+
+<section class="panel analytics-breakdown">
+  <div class="panel-head"><div><h3>{{t 'analytics.breakdown'}}</h3><p>{{t 'analytics.commissionHint'}}</p></div></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{t 'sales.source'}}</th><th>{{t 'analytics.count'}}</th><th>{{t 'sales.totalSales'}} (TZS)</th><th>{{t 'analytics.share'}}</th><th>{{t 'analytics.commission'}} (TZS)</th><th>{{t 'analytics.coverage'}}</th></tr></thead>
+    <tbody>{{#each analytics.sources}}
+      <tr><td>{{name}}</td><td>{{count}}</td><td>{{formatTzs amount}}</td><td>{{share}}%</td>
+      <td>{{#if hasCommission}}{{formatTzs commission}}{{else}}—{{/if}}</td>
+      <td>{{#if isCashier}}{{trackedCount}} / {{count}}{{else}}—{{/if}}</td></tr>
+    {{/each}}</tbody>
+    <tfoot><tr><th>{{t 'sales.totalSales'}}</th><th>{{analytics.totals.count}}</th><th>{{formatTzs analytics.totals.total}}</th><th colspan="3"></th></tr></tfoot>
+  </table></div>
+</section>
+<script src="/js/sales-analytics.js" defer></script>
+{{else}}
+<div class="notice">{{t 'analytics.noBusiness'}}</div>
+{{/if}}
